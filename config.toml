@@ -1,0 +1,106 @@
+# local-harness yapılandırması.
+#
+# Modeller donanıma göre PRESET'ten gelir; bağlam uzunluğu (ctx) ve GPU'ya yüklenecek katman
+# sayısı (ngl) GGUF meta verisinden ve boş VRAM'den otomatik hesaplanır. Presetler:
+#   cpu | 4gb | 6gb | 8gb | 12gb | 16gb | 24gb     (backend/harness/presets.py)
+# Desteklenen GPU'lar: NVIDIA (CUDA), AMD (ROCm/Vulkan), Intel Arc (Vulkan), Apple Silicon (Metal), CPU.
+# Algılama yanlışsa: HARNESS_VRAM_MB=12288 ve/veya HARNESS_BACKEND=vulkan ortam değişkenleri.
+
+[paths]
+data_dir = "data"                 # bellek DB, oturumlar, eğitim çıktıları
+llama_server = "~/llama.cpp/build/bin/llama-server"
+llama_cpp_dir = "~/llama.cpp"     # convert_lora_to_gguf.py için
+workspace = "workspace"           # modelin dosya okuyup yazabildiği tek klasör
+
+[backend]
+host = "127.0.0.1"
+port = 8765
+manage_servers = true             # true: harness llama-server süreçlerini kendisi başlatır/durdurur
+
+[profile]
+preset = "auto"                  # auto: algılanan VRAM'e göre seçer
+models_dir = "~/models/gguf"      # presetlerin modelleri burada aranır/indirilir
+
+# ---------------------------------------------------------------- özel model (isteğe bağlı)
+# Herhangi bir rolü kendi GGUF modelinle değiştirebilirsin. Belirtmediğin alanlar presetten
+# veya otomatik hesaptan gelir. İstemcilerden de (/model komutu, TUI F2, GUI) çalışma anında seçilebilir.
+#
+# [models.main]
+# model = "~/models/gguf/Mistral-Small-3.2-24B-Q4_K_M.gguf"   # tam yol, ya da file = "x.gguf" (models_dir içinde)
+# ctx = "auto"        # veya sayı
+# ngl = "auto"        # veya sayı; 0 = CPU
+# gpu = true
+# extra = ["--temp", "0.6"]
+#
+# [models.auditor]    # denetçi: ana modelden FARKLI bir model olmalı
+# [models.embed]      # embedding modeli (bge-m3, nomic-embed, e5 ...)
+
+# ---------------------------------------------------------------- ajan
+[agent]
+max_steps = 24                    # tek kullanıcı mesajı için en fazla araç turu
+temperature = 0.4
+max_tool_result_tokens = 1800     # bundan uzun araç çıktısı kesilir, tamamı önbellekte kalır
+
+[compaction]
+trigger_ratio = 0.70              # bağlam %70 dolunca sıkıştır
+target_ratio = 0.35               # sıkıştırma sonrası hedef doluluk
+keep_last_messages = 6            # son N mesaj aynen kalır
+summary_max_tokens = 900
+
+# ---------------------------------------------------------------- güvenlik
+[security]
+# Araç risk seviyeleri: safe = sormadan, sensitive = kirlenmişse sor, dangerous = her zaman sor
+injection_block_score = 6         # bu skorun üstündeki içerik modele gösterilmez, sadece özet uyarı
+injection_flag_score = 3          # bu skorun üstü işaretlenir ve oturum "şüpheli" sayılır
+block_private_networks = true     # fetch_url ile 127.0.0.1/192.168.x vb. erişimi engeller (SSRF)
+max_fetch_bytes = 2_000_000
+
+[security.tool_risk]
+web_search = "safe"
+fetch_url = "safe"
+read_cached = "safe"
+recall = "safe"
+read_file = "safe"
+list_files = "safe"
+write_file = "sensitive"
+remember = "sensitive"
+request_learning = "sensitive"
+bash = "dangerous"
+
+# ---------------------------------------------------------------- web
+[web]
+searxng_url = "http://127.0.0.1:8888"   # boş bırakılırsa DuckDuckGo HTML yedeğine düşer
+user_agent = "local-harness/0.1"
+timeout = 20
+
+# ---------------------------------------------------------------- öğrenme
+[learning]
+# RAG mı CPT mi? Önce bu kurallar sınar, sonra denetçi model karar verir.
+# Denetçi kararı sadece DÜŞÜREBİLİR (cpt -> rag -> reject), yükseltemez.
+min_sources = 2                   # en az bu kadar farklı alan adından kaynak
+cpt_min_tokens = 150_000          # CPT için en az bu kadar temiz metin
+cpt_min_recall_hits = 8           # konu RAG'den en az bu kadar kez çağrılmış olmalı
+cpt_requires_user_approval = true
+domain_denylist = ["pastebin.com", "rentry.co"]
+
+[learning.domain_trust]
+"wikipedia.org" = 0.9
+"arxiv.org" = 0.85
+"docs.python.org" = 0.9
+"github.com" = 0.7
+
+[train]
+python = "backend/.venv-train/bin/python"   # unsloth kurulu ayrı venv
+# base_hf, max_seq_len, min_vram_free_mb, enabled presetten gelir; burada yazarsan onu ezer.
+# Eğitim, GGUF ile AYNI tabandaki HF modelinde yapılmalı, yoksa adaptör uymaz. Özel ana model
+# seçersen base_hf'yi kendin vermelisin, yoksa CPT kapanır (RAG çalışmaya devam eder).
+# base_hf = "unsloth/Qwen3-4B-Instruct-2507"
+lora_r = 16
+lora_alpha = 32
+lr = 1e-4
+epochs = 1
+grad_accum = 8
+replay_ratio = 0.3                # unutmayı azaltmak için genel veri karışımı
+replay_file = "data/replay.jsonl" # {"text": ...} satırları; yoksa sadece yeni veri
+eval_file = "data/eval_retention.jsonl"  # {"q": ..., "a": ...}; adaptör bunu kötüleştirirse reddedilir
+max_retention_drop = 0.03

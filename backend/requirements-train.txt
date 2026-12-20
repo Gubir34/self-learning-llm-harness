@@ -1,0 +1,6 @@
+# Sadece LoRA/CPT eğitimi için (CUDA gerekli). Ayrı venv önerilir.
+unsloth
+transformers
+datasets
+trl
+peft

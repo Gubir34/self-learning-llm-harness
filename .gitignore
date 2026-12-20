@@ -1,0 +1,23 @@
+# Python
+backend/.venv/
+backend/.venv-train/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Rust
+frontend/target/
+
+# Çalışma verisi (oturumlar, bellek, öğrenme işleri, loglar, eğitim çıktıları)
+data/*
+!data/eval_retention.jsonl
+workspace/
+
+# Modeller depoya girmez (~/models/gguf altında)
+models/
+*.gguf
+*.safetensors
+
+# Ortam / gizli
+.env
+*.local.toml

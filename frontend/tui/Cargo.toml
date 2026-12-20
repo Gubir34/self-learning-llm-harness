@@ -1,0 +1,10 @@
+[package]
+name = "harness-tui"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+harness-core = { workspace = true }
+serde_json = { workspace = true }
+ratatui = { version = "0.29", features = ["unstable-rendered-line-info"] }
+crossterm = "0.28"

@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["core", "cli", "tui", "gui"]
+
+[workspace.dependencies]
+harness-core = { path = "core" }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
