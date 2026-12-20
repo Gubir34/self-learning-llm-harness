@@ -1,8 +1,8 @@
-//! local-harness TUI (ratatui). Kısayollar: F1 yardım · F2 model · F3 preset · F4 öğrenme işleri
+//! SLLH TUI (ratatui). Kısayollar: F1 yardım · F2 model · F3 preset · F4 öğrenme işleri
 //! F5 yenile · Ctrl+N yeni oturum · Ctrl+K sıkıştır · Ctrl+T düşünceler · PgUp/PgDn kaydır · Ctrl+C çık
 use crossterm::event::{self, Event as CEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind};
 use crossterm::{execute, terminal};
-use harness_core::{ctx_ratio, file_name, short, Client, Event};
+use sllh_core::{ctx_ratio, file_name, short, Client, Event};
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span, Text};
@@ -405,7 +405,7 @@ fn draw(f: &mut Frame, app: &mut App) {
     let g = &app.system["gpu"];
     let main = file_name(app.system["models"]["main"]["path"].as_str().unwrap_or("?"));
     let mut top = vec![
-        Span::styled(" local-harness ", Style::new().bg(Color::Cyan).fg(Color::Black).bold()),
+        Span::styled(" SLLH ", Style::new().bg(Color::Cyan).fg(Color::Black).bold()),
         Span::raw(format!(" preset {} │ {} {}/{} MB │ {} ", app.system["preset"].as_str().unwrap_or("?"),
                           g["name"].as_str().unwrap_or("?"), g["free_mb"], g["vram_mb"], main)),
     ];
@@ -536,7 +536,7 @@ fn run(term: &mut DefaultTerminal, mut app: App) -> std::io::Result<()> {
         }
         term.draw(|f| {
             let a = centered(f.area(), 60, 3);
-            f.render_widget(Paragraph::new(format!("backend bekleniyor {} … ({waited} sn)", app.c.base)).block(block("local-harness")), a);
+            f.render_widget(Paragraph::new(format!("backend bekleniyor {} … ({waited} sn)", app.c.base)).block(block("SLLH")), a);
         })?;
         if event::poll(Duration::from_secs(1))? {
             if let CEvent::Key(k) = event::read()? {
@@ -548,7 +548,7 @@ fn run(term: &mut DefaultTerminal, mut app: App) -> std::io::Result<()> {
         waited += 1;
     }
     app.new_session();
-    app.push(Kind::Info, "local-harness TUI — F1 yardım");
+    app.push(Kind::Info, "SLLH TUI — F1 yardım");
     while !app.quit {
         app.drain();
         if app.last_refresh.elapsed() > Duration::from_secs(5) && app.stream.is_none() {

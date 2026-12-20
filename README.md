@@ -1,4 +1,4 @@
-# local-harness
+# SLLH — Self-Learning LLM Harness
 
 Yerel LLM'ler için Claude Code benzeri bir ajan harness'i. Model internette arama yapabilir,
 sayfa okuyabilir, öğrendiklerini kalıcı belleğe (RAG) yazabilir ve gerekirse LoRA ile kendi
@@ -8,9 +8,9 @@ CPU'dan 24 GB+ kartlara kadar donanıma göre kendini ayarlar.
 ```
  İstemciler (Rust)            Python backend (backend/harness)          llama.cpp (C++)
  ┌────────────────┐           ┌──────────────────────────────┐
- │ harness-cli    │           │ agent.py       ajan döngüsü  │      ┌ llama-server :8080  ana model
- │ harness-tui    │──HTTP────►│ security.py    injection     │─────►├ llama-server :8081  denetçi
- │ harness-gui    │  NDJSON   │ compaction.py  sıkıştırma    │      └ llama-server :8082  embedding
+ │ sllh-cli       │           │ agent.py       ajan döngüsü  │      ┌ llama-server :8080  ana model
+ │ sllh-tui       │──HTTP────►│ security.py    injection     │─────►├ llama-server :8081  denetçi
+ │ sllh-gui       │  NDJSON   │ compaction.py  sıkıştırma    │      └ llama-server :8082  embedding
  │ (core: ortak)  │           │ memory.py      RAG           │
  └────────────────┘           │ learning/      denetçi+CPT   │
                               │ presets.py     donanım planı │
@@ -141,9 +141,9 @@ kalırsa kaldığı yerden devam eder.
 
 | | Ne zaman | Öne çıkanlar |
 |---|---|---|
-| `harness-tui` | Varsayılan, terminal | Sohbet + bağlam göstergesi + model/öğrenme paneli, F1-F5 pencereleri, fare tekerleği |
-| `harness-gui` | Masaüstü (egui; Wayland/X11, Windows, macOS) | Açılır kutularla model/preset seçimi, indirme ilerlemesi, onay penceresi, iş geçmişi |
-| `harness-cli` | SSH, betik, hafif | Satır tabanlı, tüm komutlar (`/help`) |
+| `sllh-tui` | Varsayılan, terminal | Sohbet + bağlam göstergesi + model/öğrenme paneli, F1-F5 pencereleri, fare tekerleği |
+| `sllh-gui` | Masaüstü (egui; Wayland/X11, Windows, macOS) | Açılır kutularla model/preset seçimi, indirme ilerlemesi, onay penceresi, iş geçmişi |
+| `sllh-cli` | SSH, betik, hafif | Satır tabanlı, tüm komutlar (`/help`) |
 
 Üçü de `frontend/core` kütüphanesini paylaşır. Backend başka bir makinedeyse
 `HARNESS_URL=http://host:8765` ile bağlan. API dilden bağımsızdır: C#, C++ veya başka bir dilde

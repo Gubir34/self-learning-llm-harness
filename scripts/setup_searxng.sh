@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Yerel SearXNG arama motorunu Docker/Podman ile kurar (yalnızca 127.0.0.1:8888, JSON API açık).
+# SLLH için yerel SearXNG arama motorunu Docker/Podman ile kurar (yalnızca 127.0.0.1:8888, JSON API açık).
 #   ./scripts/setup_searxng.sh
 #   SEARXNG_CONTACT_URL="mailto:sen@ornek.com" ./scripts/setup_searxng.sh   # Wikipedia/Wikidata motorlarını açar
 #   ./scripts/setup_searxng.sh remove                                       # konteyneri kaldır
@@ -19,7 +19,7 @@ if [ ! -f "$CONF/settings.yml" ]; then
   cat > "$CONF/settings.yml" <<YML
 use_default_settings: true
 general:
-  instance_name: "local-harness-search"
+  instance_name: "sllh-search"
   contact_url: ${SEARXNG_CONTACT_URL:-false}
 server:
   secret_key: "$(openssl rand -hex 32)"

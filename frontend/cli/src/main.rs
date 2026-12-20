@@ -1,5 +1,5 @@
-//! local-harness satır istemcisi (en hafif seçenek; SSH üzerinden de rahat çalışır).
-use harness_core::{ctx_ratio, file_name, short, Client, Event};
+//! SLLH satır istemcisi (en hafif seçenek; SSH üzerinden de rahat çalışır).
+use sllh_core::{ctx_ratio, file_name, short, Client, Event};
 use serde_json::Value;
 use std::io::{self, Write};
 use std::time::Duration;
@@ -138,7 +138,7 @@ fn wait_ready(c: &Client) {
 
 fn main() {
     let c = Client::from_env();
-    println!("{CYAN}local-harness{RST}  {DIM}{}  (/help){RST}", c.base);
+    println!("{CYAN}SLLH{RST} {DIM}Self-Learning LLM Harness{RST}  {DIM}{}  (/help){RST}", c.base);
     wait_ready(&c);
     let mut sid = match c.new_session() {
         Ok(s) => s,

@@ -28,7 +28,7 @@ class Web:
         self.max_bytes = sec.get("max_fetch_bytes", 2_000_000)
         self.http = httpx.AsyncClient(
             timeout=self.timeout, follow_redirects=False,
-            headers={"User-Agent": cfg.get("user_agent", "local-harness/0.1"),
+            headers={"User-Agent": cfg.get("user_agent", "sllh/0.1"),
                      "Accept-Language": "tr,en;q=0.8"})
 
     async def close(self):

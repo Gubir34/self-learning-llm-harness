@@ -9,7 +9,7 @@ CLIENT="${1:-tui}"
 LOG="$ROOT/data/backend.log"
 mkdir -p "$ROOT/data"
 
-(cd "$ROOT/frontend" && cargo build --release -q -p "harness-$CLIENT")
+(cd "$ROOT/frontend" && cargo build --release -q -p "sllh-$CLIENT")
 
 # backend: harness paketi backend/ altında, o yüzden oradan başlat
 (cd "$ROOT/backend" && exec .venv/bin/python -m harness.server) >"$LOG" 2>&1 &
@@ -25,4 +25,4 @@ for _ in $(seq 20); do
   sleep 0.5
 done
 
-"$ROOT/frontend/target/release/harness-$CLIENT"
+"$ROOT/frontend/target/release/sllh-$CLIENT"

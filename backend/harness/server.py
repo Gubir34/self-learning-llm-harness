@@ -95,7 +95,7 @@ def create_app(cfg: C.Config, start_servers: bool | None = None) -> FastAPI:
             await c.close()
         await st.web.close()
 
-    app = FastAPI(title="local-harness", lifespan=lifespan)
+    app = FastAPI(title="SLLH — Self-Learning LLM Harness", lifespan=lifespan)
     app.state.st = st
 
     def get(sid: str) -> Session:

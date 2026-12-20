@@ -1,4 +1,4 @@
-# local-harness yapılandırması.
+# SLLH (Self-Learning LLM Harness) yapılandırması.
 #
 # Modeller donanıma göre PRESET'ten gelir; bağlam uzunluğu (ctx) ve GPU'ya yüklenecek katman
 # sayısı (ngl) GGUF meta verisinden ve boş VRAM'den otomatik hesaplanır. Presetler:
@@ -70,7 +70,7 @@ bash = "dangerous"
 # ---------------------------------------------------------------- web
 [web]
 searxng_url = "http://127.0.0.1:8888"   # boş bırakılırsa DuckDuckGo HTML yedeğine düşer
-user_agent = "local-harness/0.1"
+user_agent = "sllh/0.1"
 timeout = 20
 
 # ---------------------------------------------------------------- öğrenme

@@ -1,11 +1,11 @@
 [package]
-name = "harness-tui"
+name = "sllh-tui"
 version = "0.2.0"
 edition = "2021"
 license = "MIT"
 
 [dependencies]
-harness-core = { workspace = true }
+sllh-core = { workspace = true }
 serde_json = { workspace = true }
 ratatui = { version = "0.29", features = ["unstable-rendered-line-info"] }
 crossterm = "0.28"

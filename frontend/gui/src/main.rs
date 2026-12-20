@@ -1,6 +1,6 @@
-//! local-harness GUI (egui/eframe). Sohbet + model/preset seçimi + öğrenme işleri + araç onayları.
+//! SLLH GUI (egui/eframe). Sohbet + model/preset seçimi + öğrenme işleri + araç onayları.
 use eframe::egui::{self, Align2, Color32, ComboBox, Key, ProgressBar, RichText, ScrollArea, TextEdit};
-use harness_core::{ctx_ratio, file_name, short, Client, Event};
+use sllh_core::{ctx_ratio, file_name, short, Client, Event};
 use serde_json::Value;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -405,7 +405,7 @@ impl eframe::App for Gui {
 
         egui::TopBottomPanel::top("top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("local-harness").strong().size(18.0));
+                ui.label(RichText::new("SLLH").strong().size(18.0));
                 ui.separator();
                 ui.label(format!("preset {}", self.system["preset"].as_str().unwrap_or("?")));
                 ui.separator();
@@ -481,8 +481,8 @@ impl eframe::App for Gui {
 
 fn main() -> eframe::Result {
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 820.0]).with_title("local-harness"),
+        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 820.0]).with_title("SLLH — Self-Learning LLM Harness"),
         ..Default::default()
     };
-    eframe::run_native("local-harness", opts, Box::new(|cc| Ok(Box::new(Gui::new(cc)))))
+    eframe::run_native("sllh", opts, Box::new(|cc| Ok(Box::new(Gui::new(cc)))))
 }

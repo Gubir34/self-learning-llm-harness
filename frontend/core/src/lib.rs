@@ -1,4 +1,4 @@
-//! local-harness istemci çekirdeği: CLI, TUI ve GUI bu kütüphaneyi paylaşır.
+//! SLLH (Self-Learning LLM Harness) istemci çekirdeği: CLI, TUI ve GUI bu kütüphaneyi paylaşır.
 //! Backend'e HTTP ile bağlanır; sohbet akışı ayrı bir thread'de okunur ve olaylar
 //! bir kanal üzerinden arayüze iletilir, böylece arayüz hiç bloklanmaz.
 use reqwest::blocking::Client as Http;

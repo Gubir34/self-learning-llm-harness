@@ -1008,41 +1008,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "harness-cli"
-version = "0.2.0"
-dependencies = [
- "harness-core",
- "serde_json",
-]
-
-[[package]]
-name = "harness-core"
-version = "0.2.0"
-dependencies = [
- "reqwest",
- "serde_json",
-]
-
-[[package]]
-name = "harness-gui"
-version = "0.2.0"
-dependencies = [
- "eframe",
- "harness-core",
- "serde_json",
-]
-
-[[package]]
-name = "harness-tui"
-version = "0.2.0"
-dependencies = [
- "crossterm",
- "harness-core",
- "ratatui",
- "serde_json",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2467,6 +2432,41 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "sllh-cli"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "sllh-core",
+]
+
+[[package]]
+name = "sllh-core"
+version = "0.2.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+]
+
+[[package]]
+name = "sllh-gui"
+version = "0.2.0"
+dependencies = [
+ "eframe",
+ "serde_json",
+ "sllh-core",
+]
+
+[[package]]
+name = "sllh-tui"
+version = "0.2.0"
+dependencies = [
+ "crossterm",
+ "ratatui",
+ "serde_json",
+ "sllh-core",
+]
 
 [[package]]
 name = "slotmap"

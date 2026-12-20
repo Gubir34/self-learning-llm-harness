@@ -1,9 +1,9 @@
 [package]
-name = "harness-cli"
+name = "sllh-cli"
 version = "0.2.0"
 edition = "2021"
 license = "MIT"
 
 [dependencies]
-harness-core = { workspace = true }
+sllh-core = { workspace = true }
 serde_json = { workspace = true }
