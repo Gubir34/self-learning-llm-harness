@@ -229,10 +229,16 @@ def test_preset_pick(vram, expect):
     assert presets.pick(GPUInfo(vendor, "x", vram, vram, "cuda", 32000)) == expect
 
 
-def test_plan_fits_budget_and_offloads(tmp_path):
+def _fake_size(monkeypatch, mb):
+    """Büyük model dosyası yaratmadan (Windows'ta seyrek dosya yok) boyutu taklit et."""
+    import dataclasses
+    real = gguf.read
+    monkeypatch.setattr(gguf, "read", lambda p: dataclasses.replace(real(p), size_mb=mb))
+
+
+def test_plan_fits_budget_and_offloads(tmp_path, monkeypatch):
     make_gguf(tmp_path / "big.gguf", "llama", 48, 8, 128, 5120)
-    with open(tmp_path / "big.gguf", "ab") as f:
-        f.truncate(9000 * 2**20)  # 9 GB'lık seyrek dosya
+    _fake_size(monkeypatch, 9000)  # 9 GB'lık model
     models = {"main": {"model": str(tmp_path / "big.gguf"), "gpu": True, "ctx": "auto", "ngl": "auto",
                        "max_ctx": 32768, "min_ctx": 4096, "port": 1}}
     p8 = presets.plan(models, GPUInfo("nvidia", "x", 8192, 7600, "cuda", 32000), tmp_path)["main"]
@@ -263,11 +269,10 @@ def test_system_and_model_select(env):
     assert r.json()["models"]["main"]["path"].endswith("chat-a.gguf")
 
 
-def test_replan_counts_own_running_servers(tmp_path):
+def test_replan_counts_own_running_servers(tmp_path, monkeypatch):
     """Ana model çalışırken (boş VRAM az görünür) yeniden plan onu CPU'ya düşürmemeli."""
     make_gguf(tmp_path / "m.gguf", "qwen3", 36, 8, 128, 4096)
-    with open(tmp_path / "m.gguf", "ab") as f:
-        f.truncate(2755 * 2**20)
+    _fake_size(monkeypatch, 2755)
     raw = C.load().raw
     raw["paths"]["data_dir"] = str(tmp_path / "d")
     raw["profile"] = {"preset": "8gb", "models_dir": str(tmp_path)}

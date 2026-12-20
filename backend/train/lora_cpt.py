@@ -38,7 +38,7 @@ model = FastLanguageModel.get_peft_model(
     use_gradient_checkpointing="unsloth", random_state=42)
 
 rows = []
-with open(a.data) as f:
+with open(a.data, encoding="utf-8") as f:
     for line in f:
         if not line.strip():
             continue

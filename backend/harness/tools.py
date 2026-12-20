@@ -153,7 +153,7 @@ async def list_files(ctx: ToolContext, path: str = ".") -> ToolOutput:
 @tool("read_file", "Çalışma klasöründen bir dosya okur.", {"path": {"type": "string"}})
 async def read_file(ctx: ToolContext, path: str) -> ToolOutput:
     p = _safe_path(ctx.workspace, path)
-    text = p.read_text(errors="replace")
+    text = p.read_text(encoding="utf-8", errors="replace")
     doc_id = ctx.session.cache_doc(f"file:{path}", path, text)
     out = _cached_slice(ctx, doc_id, 0)
     return out
@@ -164,7 +164,7 @@ async def read_file(ctx: ToolContext, path: str) -> ToolOutput:
 async def write_file(ctx: ToolContext, path: str, content: str) -> ToolOutput:
     p = _safe_path(ctx.workspace, path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(content)
+    p.write_text(content, encoding="utf-8")
     return ToolOutput(f"{len(content)} karakter yazıldı: {path}")
 
 

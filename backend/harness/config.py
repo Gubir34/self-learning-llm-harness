@@ -40,7 +40,7 @@ class Config:
             # build_llama.sh derlenen backend'i yazar (ör. NVIDIA kartta Vulkan derlemesi)
             marker = _expand(raw["paths"]["llama_server"]).parent.parent / "HARNESS_BACKEND"
             if marker.exists():
-                self.gpu.backend = marker.read_text().strip() or self.gpu.backend
+                self.gpu.backend = marker.read_text(encoding="utf-8").strip() or self.gpu.backend
         self.replan()
 
     # ---------------------------------------------------------------- erişim
@@ -85,10 +85,10 @@ class Config:
 
     def overrides(self) -> dict:
         f = self.overrides_file
-        return json.loads(f.read_text()) if f.exists() else {}
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
 
     def save_overrides(self, ov: dict) -> None:
-        self.overrides_file.write_text(json.dumps(ov, indent=1, ensure_ascii=False))
+        self.overrides_file.write_text(json.dumps(ov, indent=1, ensure_ascii=False), encoding="utf-8")
         self.replan()
 
     def replan(self) -> None:

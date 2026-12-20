@@ -74,7 +74,7 @@ class Session:
         (d / f"{self.id}.json").write_text(json.dumps(
             {"summary": self.summary, "history": self.history,
              "tainted": self.taint.tainted, "suspicious": self.taint.suspicious},
-            ensure_ascii=False, indent=1))
+            ensure_ascii=False, indent=1), encoding="utf-8")
 
     # ---------------------------------------------------------------- döngü
     async def run(self, user_text: str, ctx_factory: Callable[[Emit], T.ToolContext], emit: Emit) -> None:

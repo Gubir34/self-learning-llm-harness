@@ -32,7 +32,7 @@ class ServerManager:
     # Adaptörler ana model dosyasına göre tutulur: model değişince eski adaptör yüklenmez.
     def _lora_db(self) -> dict[str, list[str]]:
         if self.lora_file.exists():
-            d = json.loads(self.lora_file.read_text())
+            d = json.loads(self.lora_file.read_text(encoding="utf-8"))
             return d if isinstance(d, dict) else {}
         return {}
 
@@ -42,7 +42,7 @@ class ServerManager:
     def set_active_loras(self, paths: list[str]) -> None:
         db = self._lora_db()
         db[self.cfg.model("main")["path"]] = paths
-        self.lora_file.write_text(json.dumps(db, indent=1))
+        self.lora_file.write_text(json.dumps(db, indent=1), encoding="utf-8")
 
     # ---------------------------------------------------------------- süreçler
     def command(self, name: str, loras: list[str] | None = None) -> list[str]:

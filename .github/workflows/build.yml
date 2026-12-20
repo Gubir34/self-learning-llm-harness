@@ -1,0 +1,179 @@
+# SLLH çoklu platform derlemesi.
+#   push / PR      : testler + Linux, Windows, macOS (universal), FreeBSD istemcileri -> artifact
+#   v* etiketi     : aynısı + GitHub Release'e paketler eklenir   (git tag v0.1.0 && git push --tags)
+#   elle           : Actions sekmesinden "Run workflow"
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "LICENSE"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  PYTHONUTF8: "1"
+
+jobs:
+  # ------------------------------------------------------------------ Linux + Windows
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64,   os: ubuntu-latest,  target: x86_64-unknown-linux-gnu, ext: "" }
+          - { name: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc,   ext: ".exe" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Python testleri
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt pytest
+          python -m pytest -q tests
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend
+          key: ${{ matrix.target }}
+      - name: Linux GUI bağımlılıkları
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+      - name: İstemcileri derle
+        working-directory: frontend
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Paketle
+        shell: bash
+        run: |
+          out="sllh-${{ matrix.name }}"
+          mkdir -p "dist/$out"
+          for b in sllh-cli sllh-tui sllh-gui; do
+            cp "frontend/target/${{ matrix.target }}/release/$b${{ matrix.ext }}" "dist/$out/"
+          done
+          cp README.md LICENSE "dist/$out/"
+          cd dist
+          if [ "${{ runner.os }}" = Windows ]; then 7z a -tzip "$out.zip" "$out" >/dev/null; else tar -czf "$out.tar.gz" "$out"; fi
+          rm -rf "$out"; ls -la
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sllh-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ macOS (Apple Silicon + Intel -> universal)
+  macos:
+    name: macos-universal
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Python testleri
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt pytest
+          python -m pytest -q tests
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend
+      - name: İstemcileri derle (iki mimari)
+        working-directory: frontend
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+      - name: Universal binary + paketle
+        run: |
+          out=sllh-macos-universal
+          mkdir -p "dist/$out"
+          for b in sllh-cli sllh-tui sllh-gui; do
+            lipo -create -output "dist/$out/$b" \
+              "frontend/target/aarch64-apple-darwin/release/$b" \
+              "frontend/target/x86_64-apple-darwin/release/$b"
+            lipo -info "dist/$out/$b"
+          done
+          cp README.md LICENSE "dist/$out/"
+          cd dist && tar -czf "$out.tar.gz" "$out" && rm -rf "$out"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sllh-macos-universal
+          path: dist/*
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ FreeBSD (Linux üzerinde sanal makine)
+  freebsd:
+    name: freebsd-x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: FreeBSD VM içinde derle
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            pkg install -y rust
+          run: |
+            set -e
+            cd frontend
+            cargo build --release --locked -p sllh-cli -p sllh-tui
+            # GUI, X11/Wayland kütüphanelerini çalışma anında yükler; derleme başarısız olursa CLI+TUI ile devam et
+            cargo build --release --locked -p sllh-gui || echo "uyarı: sllh-gui FreeBSD'de derlenemedi"
+            cd ..
+            out=sllh-freebsd-x86_64
+            mkdir -p "dist/$out"
+            for b in sllh-cli sllh-tui sllh-gui; do
+              [ -f "frontend/target/release/$b" ] && cp "frontend/target/release/$b" "dist/$out/"
+            done
+            cp README.md LICENSE "dist/$out/"
+            cd dist && tar -czf "$out.tar.gz" "$out" && rm -rf "$out" && ls -la
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sllh-freebsd-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ Release (yalnızca v* etiketlerinde)
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, macos, freebsd]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: SHA256 özetleri
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release oluştur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --title "SLLH $GITHUB_REF_NAME" --generate-notes

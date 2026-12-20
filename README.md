@@ -220,6 +220,32 @@ request_learning(topic, reason, urls)
 Her iş `/rollback <id>` ile geri alınabilir. Gerçek testte Zig hakkındaki bir öğrenme isteği RAG'e
 yönlendirildi (tek kaynak, ~13k token). Model bir sonraki soruda cevabı bellekten buldu.
 
+## Otomatik derleme (GitHub Actions)
+
+`.github/workflows/build.yml` her push'ta testleri çalıştırır ve istemcileri derler:
+
+| Platform | Çıktı | Not |
+|---|---|---|
+| Linux x86_64 | `sllh-linux-x86_64.tar.gz` | Python testleri de burada |
+| Windows x86_64 | `sllh-windows-x86_64.zip` | Python testleri de burada |
+| macOS | `sllh-macos-universal.tar.gz` | Apple Silicon + Intel tek binary (lipo) |
+| FreeBSD x86_64 | `sllh-freebsd-x86_64.tar.gz` | Linux üzerinde FreeBSD sanal makinesinde derlenir |
+
+Paketler her çalıştırmanın **Actions → Artifacts** bölümünden indirilir. Sürüm çıkarmak için bir etiket at:
+
+```bash
+git tag v0.1.0 && git push --tags
+```
+
+Etiket atılınca aynı paketler ve SHA256 özetleri otomatik bir GitHub Release'e eklenir.
+
+Paketlerde yalnızca istemciler (CLI/TUI/GUI) vardır; backend bu depodaki Python kodudur
+(`sllh server` veya `python -m harness.server`). Uzaktaki bir backend'e bağlanmak için
+`HARNESS_URL=http://host:8765 sllh-tui`.
+
+Private depoda GitHub, macOS dakikalarını 10 kat, Windows dakikalarını 2 kat sayar. Bu yüzden
+macOS tek iş olarak çalışır; README değişiklikleri derleme tetiklemez.
+
 ## Test
 
 ```bash

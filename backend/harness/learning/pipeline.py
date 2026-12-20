@@ -68,14 +68,14 @@ class LearningPipeline:
         self.jobs_file = cfg.data_dir / "jobs.json"
         self.jobs: dict[str, Job] = {}
         if self.jobs_file.exists():
-            for d in json.loads(self.jobs_file.read_text()):
+            for d in json.loads(self.jobs_file.read_text(encoding="utf-8")):
                 self.jobs[d["id"]] = Job(**d)
         self.train_lock = asyncio.Lock()
         self.listeners: list[Emit] = []
 
     def _save(self) -> None:
         self.jobs_file.write_text(json.dumps([asdict(j) for j in self.jobs.values()],
-                                             ensure_ascii=False, indent=1))
+                                             ensure_ascii=False, indent=1), encoding="utf-8")
 
     async def _log(self, job: Job, msg: str, emit: Emit | None = None) -> None:
         job.log.append(f"{time.strftime('%H:%M:%S')} {msg}")
@@ -255,7 +255,7 @@ class LearningPipeline:
             proc = await asyncio.create_subprocess_exec(*cmd, stdout=log, stderr=asyncio.subprocess.STDOUT)
             rc = await proc.wait()
         if rc != 0:
-            tail = log_path.read_text(errors="replace")[-800:]
+            tail = log_path.read_text(encoding="utf-8", errors="replace")[-800:]
             raise RuntimeError(f"{Path(cmd[1]).name} {rc} koduyla bitti:\n{tail}")
 
     async def _build_dataset(self, job: Job, workdir: Path) -> Path:
@@ -285,19 +285,19 @@ class LearningPipeline:
         # Tekrar (replay) verisi: unutmayı azaltır.
         replay = resolve(tcfg["replay_file"])
         if replay.exists():
-            lines = replay.read_text().splitlines()
+            lines = replay.read_text(encoding="utf-8").splitlines()
             k = int(len(rows) * tcfg["replay_ratio"] / max(1e-6, 1 - tcfg["replay_ratio"]))
             rows += [json.loads(x) for x in random.sample(lines, min(k, len(lines)))]
         random.shuffle(rows)
         path = workdir / "data.jsonl"
-        path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows))
+        path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
         await self._log(job, f"veri seti: {len(rows)} örnek")
         return path
 
     async def _evaluate(self, job: Job) -> tuple[float, float]:
         """(koruma skoru, yeni bilgi skoru). RAG kullanılmadan, sadece model ağırlıkları ölçülür."""
         ret_file = resolve(self.cfg["train"]["eval_file"])
-        ret = [json.loads(x) for x in ret_file.read_text().splitlines() if x.strip()] if ret_file.exists() else []
+        ret = [json.loads(x) for x in ret_file.read_text(encoding="utf-8").splitlines() if x.strip()] if ret_file.exists() else []
         return await self._score(ret), await self._score(job.eval_questions)
 
     async def _score(self, qa: list[dict]) -> float:

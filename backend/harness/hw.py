@@ -25,7 +25,7 @@ class GPUInfo:
 
 def _ram_mb() -> int:
     try:
-        with open("/proc/meminfo") as f:
+        with open("/proc/meminfo", encoding="ascii") as f:
             for line in f:
                 if line.startswith("MemTotal"):
                     return int(line.split()[1]) // 1024
