@@ -10,13 +10,63 @@ from __future__ import annotations
 import copy
 import json
 import os
+import platform
+import shutil
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
 
 from . import hw, presets
 
-ROOT = Path(__file__).resolve().parents[2]
+# BUNDLE: salt okunur kaynaklar (varsayılan config.toml, değerlendirme seti).
+# ROOT  : yazılabilir kök (data/, workspace/, indirilen llama.cpp). Geliştirmede ikisi de depo kökü;
+#         paketlenmiş (PyInstaller) sürümde ROOT kullanıcı veri klasörüdür.
+FROZEN = getattr(sys, "frozen", False)
+BUNDLE = Path(getattr(sys, "_MEIPASS", "")) if FROZEN else Path(__file__).resolve().parents[2]
+
+
+def user_data_dir() -> Path:
+    if platform.system() == "Windows":
+        return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "SLLH"
+    if platform.system() == "Darwin":
+        return Path.home() / "Library" / "Application Support" / "SLLH"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "sllh"
+
+
+ROOT = Path(os.environ["SLLH_HOME"]).expanduser() if os.environ.get("SLLH_HOME") else (
+    user_data_dir() if FROZEN else BUNDLE)
+EXE = ".exe" if platform.system() == "Windows" else ""
+
+
+def _first_run() -> None:
+    """Paketlenmiş sürümde varsayılan dosyaları kullanıcı klasörüne kopyala (varsa dokunma)."""
+    if ROOT == BUNDLE:
+        return
+    for rel in ("config.toml", "data/eval_retention.jsonl"):
+        src, dst = BUNDLE / rel, ROOT / rel
+        if src.exists() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+
+
+def llama_server_path(raw: dict) -> Path | None:
+    """[paths].llama_server = "auto" ise sırayla: kurulumun indirdiği, ~/llama.cpp derlemesi, PATH."""
+    conf = raw.get("paths", {}).get("llama_server", "auto")
+    cands = []
+    if conf and conf != "auto":
+        cands.append(_expand(conf) if ("/" in conf or "\\" in conf) else Path(shutil.which(conf) or conf))
+    cands += [ROOT / "llama.cpp" / "bin" / f"llama-server{EXE}",
+              Path.home() / "llama.cpp" / "build" / "bin" / f"llama-server{EXE}"]
+    which = shutil.which("llama-server")
+    if which:
+        cands.append(Path(which))
+    for c in cands:
+        if c.is_file():
+            return c
+    return None
+
+
 DEFAULT_PORTS = {"main": 8080, "auditor": 8081, "embed": 8082}
 
 
@@ -38,8 +88,9 @@ class Config:
         self.gpu = gpu or hw.detect()
         if gpu is None and not os.environ.get("HARNESS_BACKEND"):
             # build_llama.sh derlenen backend'i yazar (ör. NVIDIA kartta Vulkan derlemesi)
-            marker = _expand(raw["paths"]["llama_server"]).parent.parent / "HARNESS_BACKEND"
-            if marker.exists():
+            exe = llama_server_path(raw)
+            marker = exe.parent.parent / "HARNESS_BACKEND" if exe else None
+            if marker and marker.exists():
                 self.gpu.backend = marker.read_text(encoding="utf-8").strip() or self.gpu.backend
         self.replan()
 
@@ -132,6 +183,10 @@ class Config:
                                     "LoRA adaptörü modele uymaz")
         elif not t.get("enabled", True):
             t["disabled_reason"] = f"'{name}' presetinde CPT kapalı (VRAM yetersiz veya desteklenmiyor)"
+        elif not (t.get("python") and _expand(t["python"]).exists()):
+            t["enabled"] = False
+            t["disabled_reason"] = ("eğitim ortamı kurulu değil (scripts/setup_train_env.sh); "
+                                    "öğrenme isteklerinde RAG kullanılır")
         t.update(ov.get("train", {}))
         self.train = t
 
@@ -147,6 +202,8 @@ class Config:
 
 
 def load(path: str | os.PathLike | None = None, gpu: hw.GPUInfo | None = None) -> Config:
-    p = Path(path or os.environ.get("HARNESS_CONFIG") or ROOT / "config.toml")
+    _first_run()
+    p = Path(path or os.environ.get("HARNESS_CONFIG") or
+             (ROOT / "config.toml" if (ROOT / "config.toml").exists() else BUNDLE / "config.toml"))
     with open(p, "rb") as f:
         return Config(tomllib.load(f), gpu)

@@ -11,7 +11,11 @@ from pathlib import Path
 import httpx
 
 from . import hw
-from .config import Config, resolve
+from .config import Config, llama_server_path, resolve
+
+
+class SetupNeeded(RuntimeError):
+    """llama.cpp veya modeller eksik: istemci /setup ile kurulumu başlatabilir."""
 
 
 class ServerManager:
@@ -47,10 +51,12 @@ class ServerManager:
     # ---------------------------------------------------------------- süreçler
     def command(self, name: str, loras: list[str] | None = None) -> list[str]:
         m = self.cfg.model(name)  # preset + kullanıcı + çalışma anı seçimleri, ctx/ngl hesaplanmış
-        exe = self.cfg["paths"]["llama_server"]
-        exe = str(resolve(exe)) if "/" in exe else exe
+        exe_path = llama_server_path(self.cfg.raw)
+        if exe_path is None:
+            raise SetupNeeded("llama-server bulunamadı (llama.cpp kurulu değil)")
+        exe = str(exe_path)
         if not m.get("exists"):
-            raise RuntimeError(f"{name} modeli bulunamadı: {m['path']}  ->  "
+            raise SetupNeeded(f"{name} modeli bulunamadı: {m['path']}  ->  "
                                f"'python -m harness.models download' ile indir")
         cmd = [exe, "-m", m["path"], "--host", "127.0.0.1", "--port", str(m["port"]),
                "-c", str(m["ctx"]), "-ngl", str(m["ngl"]), *m["flags"]]
@@ -68,8 +74,6 @@ class ServerManager:
             self.cfg.gpu = hw.detect()
             self.cfg.replan()  # boş VRAM'i şimdi ölç (diğer roller başladıktan sonra)
         cmd = self.command(name, loras)
-        if not shutil.which(cmd[0]) and not Path(cmd[0]).exists():
-            raise RuntimeError(f"llama-server bulunamadı: {cmd[0]} (config.toml [paths].llama_server)")
         log = open(self.log_dir / f"{name}.log", "ab")
         self.procs[name] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
         self.vram[name] = int(self.cfg.model(name).get("est_vram_mb", 0))
@@ -100,7 +104,7 @@ class ServerManager:
             try:
                 await self.start(name)
             except RuntimeError as e:
-                if name == "main":
+                if name == "main" or isinstance(e, SetupNeeded) and name != "embed":
                     raise
                 print(f"uyarı: {e}")  # denetçi/embedding olmadan da çalışılabilir
 

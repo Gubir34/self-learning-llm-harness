@@ -8,7 +8,7 @@
 
 [paths]
 data_dir = "data"                 # bellek DB, oturumlar, eğitim çıktıları
-llama_server = "~/llama.cpp/build/bin/llama-server"
+llama_server = "auto"                # auto: kurulumun indirdiği, ~/llama.cpp derlemesi veya PATH
 llama_cpp_dir = "~/llama.cpp"     # convert_lora_to_gguf.py için
 workspace = "workspace"           # modelin dosya okuyup yazabildiği tek klasör
 
