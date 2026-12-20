@@ -8,4 +8,5 @@ backend/.venv/bin/pip install -q -r backend/requirements.txt
 ./scripts/get_models.sh
 ./scripts/setup_searxng.sh || echo "SearXNG kurulamadı; DuckDuckGo yedeği kullanılacak"
 (cd frontend && cargo build --release)
-echo "Hazır. Başlat: ./scripts/run.sh tui   (veya gui / cli)"
+./scripts/install.sh
+echo "Hazır. Başlat: sllh   (GUI için: sllh gui)"

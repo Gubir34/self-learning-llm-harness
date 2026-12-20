@@ -21,11 +21,27 @@ CPU'dan 24 GB+ kartlara kadar donanıma göre kendini ayarlar.
 ## Hızlı başlangıç
 
 ```bash
-./scripts/setup.sh                  # llama.cpp derle + Python ortamı + modeller + istemciler
+./scripts/setup.sh                  # llama.cpp derle + Python ortamı + modeller + SearXNG + istemciler
 ```
 ```bash
-./scripts/run.sh tui                # veya: gui, cli
+./scripts/install.sh                # sllh komutlarını ~/.local/bin'e, GUI'yi uygulama menüsüne kurar
 ```
+
+Bundan sonra her yerden:
+
+| Komut | Ne açılır |
+|---|---|
+| `sllh` | TUI: terminal arayüzü, Claude Code benzeri |
+| `sllh gui`, `sllh -gui`, `sllh-gui` | GUI: masaüstü penceresi (uygulama menüsünde "SLLH" olarak da var) |
+| `sllh cli`, `sllh-cli` | Satır istemcisi (SSH, betik) |
+| `sllh status` | Backend, preset ve modellerin durumu |
+| `sllh server` | Yalnızca backend'i ön planda çalıştır |
+| `sllh stop` | Başlatıcının arka planda açtığı backend'i durdur |
+
+Backend kapalıysa başlatıcı onu açar ve istemci kapanınca kapatır. Başka bir pencerede zaten
+çalışıyorsa onu kullanır; böylece TUI ve GUI aynı anda açık olabilir. Rust kaynağı değiştiyse
+istemci açılmadan önce yeniden derlenir. Kaldırmak için `./scripts/install.sh uninstall`
+(proje klasörüne dokunmaz).
 
 Adım adım:
 
@@ -40,6 +56,9 @@ cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 ```bash
 cd frontend && cargo build --release
+```
+```bash
+./scripts/install.sh
 ```
 
 ## Web araması (SearXNG)
