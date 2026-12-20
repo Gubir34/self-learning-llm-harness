@@ -220,3 +220,7 @@ bağımlı değildir.
   sunucuları yeniden başlat: TUI'de `F6`, CLI'da `/restart`, GUI'de "VRAM'i yeniden ölç" düğmesi.
 - Medium gibi bazı siteler otomatik istemcilere 403 döndürür; model başka kaynak dener.
 - Sezgisel tarama atlatılabilir. Asıl koruma taint + onay + yetki sınırlarıdır.
+
+## Lisans
+
+[MIT](LICENSE). Modeller kendi lisanslarına tabidir (Qwen3: Apache-2.0, bge-m3: MIT); llama.cpp MIT, SearXNG AGPL-3.0 (ayrı konteyner olarak çalışır, koda dahil değildir).
