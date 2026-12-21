@@ -12,6 +12,7 @@ GET  /health
 from __future__ import annotations
 
 import argparse
+import sys
 import asyncio
 import json
 from contextlib import asynccontextmanager
@@ -380,6 +381,9 @@ def create_app(cfg: C.Config, start_servers: bool | None = None) -> FastAPI:
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # Windows cp1252 konsolunda Türkçe karakterler çökmesin
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="sllh-server", description="SLLH backend")
     ap.add_argument("--config")
     ap.add_argument("--no-servers", action="store_true", help="llama-server'ları başlatma (zaten çalışıyor)")
