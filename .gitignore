@@ -21,3 +21,7 @@ models/
 # Ortam / gizli
 .env
 *.local.toml
+
+# Paketleme çıktıları
+dist/
+build/
