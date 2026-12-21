@@ -18,7 +18,37 @@ CPU'dan 24 GB+ kartlara kadar donanıma göre kendini ayarlar.
                               └──────────────────────────────┘
 ```
 
-## Hızlı başlangıç
+## Kurulum
+
+[Releases](https://github.com/Gubir34/self-learning-llm-harness/releases) sayfasından platformuna uygun dosyayı indir:
+
+| Platform | Dosya | Not |
+|---|---|---|
+| Windows x64 / arm64 | `…-windows-x64-setup.exe` | Kurulum sihirbazı, yönetici izni gerekmez |
+| | `…-windows-x64.msi` | Sistem geneline kurulum, sessiz kurulum: `msiexec /i … /qn` |
+| | `…-windows-x64-portable.zip` | Kurulumsuz: aç, `sllh-gui.exe` çalıştır |
+| Linux x86_64 | `…-linux-x86_64.sh` | `sh sllh-….sh` ile `~/.local` altına kurar, `--uninstall` ile kaldırır |
+| | `…-linux-x86_64.AppImage` | Tek dosya: `chmod +x` ve çalıştır |
+| | `…-linux-x86_64-elf.tar.gz` | Ham ELF programları, kurulumsuz |
+| macOS (Apple Silicon) | `…-macos-arm64.dmg` | SLLH.app'i Uygulamalar'a sürükle |
+| | `…-macos-arm64.sh` | Terminalden kurulum |
+
+Paketlerde Python gerekmez; backend `sllh-server` olarak içindedir. **İlk açılışta** SLLH
+GPU'nu algılar, uygun llama.cpp sürümünü ve modelleri indirir (~4-5 GB, onay ister):
+- **Windows:** NVIDIA için CUDA, AMD/Intel için Vulkan.
+- **Linux:** Vulkan.
+- **macOS:** Metal.
+
+Notlar:
+- **macOS:** paket imzasız olduğu için Gatekeeper ilk açılışta engeller. SLLH.app'e sağ tıklayıp
+  **Aç** de, ya da `xattr -dr com.apple.quarantine /Applications/SLLH.app` çalıştır.
+- **Intel Mac:** llama.cpp'nin Intel Mac için hazır sürümü yok. `brew install llama.cpp` ile kur;
+  SLLH onu PATH'ten bulur.
+- **Windows SmartScreen:** imzasız kurulum dosyası için "Yine de çalıştır" gerekebilir.
+
+Kurulduktan sonra her yerden `sllh` (TUI), `sllh gui` (GUI), `sllh status`, `sllh setup` çalışır.
+
+### Kaynaktan (geliştirme)
 
 ```bash
 ./scripts/setup.sh                  # llama.cpp derle + Python ortamı + modeller + SearXNG + istemciler
@@ -31,17 +61,15 @@ Bundan sonra her yerden:
 
 | Komut | Ne açılır |
 |---|---|
-| `sllh` | TUI: terminal arayüzü, Claude Code benzeri |
-| `sllh gui`, `sllh -gui`, `sllh-gui` | GUI: masaüstü penceresi (uygulama menüsünde "SLLH" olarak da var) |
+| `sllh` | Terminalde TUI (Claude Code benzeri); kısayoldan açılınca GUI |
+| `sllh gui`, `sllh -gui`, `sllh-gui` | GUI: masaüstü penceresi |
 | `sllh cli`, `sllh-cli` | Satır istemcisi (SSH, betik) |
+| `sllh setup` | llama.cpp ve modelleri indir |
 | `sllh status` | Backend, preset ve modellerin durumu |
-| `sllh server` | Yalnızca backend'i ön planda çalıştır |
-| `sllh stop` | Başlatıcının arka planda açtığı backend'i durdur |
+| `sllh server` / `sllh stop` | Backend'i ön planda çalıştır / kapat |
 
-Backend kapalıysa başlatıcı onu açar ve istemci kapanınca kapatır. Başka bir pencerede zaten
-çalışıyorsa onu kullanır; böylece TUI ve GUI aynı anda açık olabilir. Rust kaynağı değiştiyse
-istemci açılmadan önce yeniden derlenir. Kaldırmak için `./scripts/install.sh uninstall`
-(proje klasörüne dokunmaz).
+İstemciler backend kapalıysa onu kendileri başlatır ve kapanınca kapatır. İstemci çökse bile
+backend bunu fark edip llama-server'ları kapatır, VRAM boşa tutulmaz.
 
 Adım adım:
 
@@ -222,29 +250,17 @@ yönlendirildi (tek kaynak, ~13k token). Model bir sonraki soruda cevabı bellek
 
 ## Otomatik derleme (GitHub Actions)
 
-`.github/workflows/build.yml` her push'ta testleri çalıştırır ve istemcileri derler:
-
-| Platform | Çıktı | Not |
-|---|---|---|
-| Linux x86_64 | `sllh-linux-x86_64.tar.gz` | Python testleri de burada |
-| Windows x86_64 | `sllh-windows-x86_64.zip` | Python testleri de burada |
-| macOS | `sllh-macos-universal.tar.gz` | Apple Silicon + Intel tek binary (lipo) |
-| FreeBSD x86_64 | `sllh-freebsd-x86_64.tar.gz` | Linux üzerinde FreeBSD sanal makinesinde derlenir |
-
-Paketler her çalıştırmanın **Actions → Artifacts** bölümünden indirilir. Sürüm çıkarmak için bir etiket at:
+`.github/workflows/build.yml` her push'ta testleri çalıştırır ve yukarıdaki tüm paketleri üretir.
+Backend için PyInstaller, Windows kurulum sihirbazı için Inno Setup, MSI için WiX, Linux için
+AppImage kullanılır. Paketler her çalıştırmanın **Actions → Artifacts** bölümünden indirilir.
+Sürüm çıkarmak için:
 
 ```bash
-git tag v0.1.0 && git push --tags
+git tag v0.2.0 && git push --tags
 ```
 
-Etiket atılınca aynı paketler ve SHA256 özetleri otomatik bir GitHub Release'e eklenir.
-
-Paketlerde yalnızca istemciler (CLI/TUI/GUI) vardır; backend bu depodaki Python kodudur
-(`sllh server` veya `python -m harness.server`). Uzaktaki bir backend'e bağlanmak için
-`HARNESS_URL=http://host:8765 sllh-tui`.
-
-Private depoda GitHub, macOS dakikalarını 10 kat, Windows dakikalarını 2 kat sayar. Bu yüzden
-macOS tek iş olarak çalışır; README değişiklikleri derleme tetiklemez.
+Etiket atılınca paketler ve SHA256 özetleri otomatik bir GitHub Release'e eklenir.
+Yerelde paket üretmek için `packaging/build_server.py` ve `packaging/package.py` betiklerine bak.
 
 ## Test
 

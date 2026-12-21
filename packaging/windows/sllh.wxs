@@ -1,0 +1,36 @@
+<!-- SLLH MSI paketi (WiX Toolset v5). CI çağırır:
+     wix build sllh.wxs -arch x64 -d Version=0.2.0 -d SourceDir=dist\stage\SLLH -d IconFile=packaging\icons\sllh.ico -o sllh.msi
+     Sistem geneline kurar (yönetici izni ister), Başlat menüsüne kısayol ve PATH'e 'sllh' ekler. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="SLLH" Manufacturer="Gubir34" Version="$(var.Version)"
+           UpgradeCode="7C2B9E14-3F5A-4D2B-8E61-2A9C0D4B6F31" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="Daha yeni bir SLLH sürümü zaten kurulu." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="sllh.ico" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="sllh.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Gubir34/self-learning-llm-harness" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="SLLH">
+        <Files Include="$(var.SourceDir)\**" />
+        <Component Id="PathEnv" Guid="3B8F1C2D-9E4A-4F7B-A6C5-1D2E3F4A5B6C">
+          <Environment Id="SllhPath" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set"
+                       System="yes" Permanent="no" />
+          <RegistryValue Root="HKLM" Key="Software\SLLH" Name="InstallDir" Type="string"
+                         Value="[INSTALLFOLDER]" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu" Guid="5A7C9E1B-2D4F-4A6B-8C0E-F1A3B5C7D9E2">
+        <Shortcut Id="SllhGui" Name="SLLH" Target="[INSTALLFOLDER]sllh-gui.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="sllh.ico" />
+        <Shortcut Id="SllhTui" Name="SLLH (terminal)" Target="[INSTALLFOLDER]sllh-tui.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="sllh.ico" />
+        <RegistryValue Root="HKLM" Key="Software\SLLH" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Package>
+</Wix>
