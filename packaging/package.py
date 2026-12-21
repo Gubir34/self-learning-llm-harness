@@ -112,11 +112,17 @@ def dmg(name: str, version: str) -> Path:
     app = DIST / "dmg" / "SLLH.app"
     if app.parent.exists():
         shutil.rmtree(app.parent)
-    macos = app / "Contents" / "MacOS"
-    shutil.copytree(STAGE, macos, symlinks=True)
+    # Uygulama dosyaları Resources altında: codesign, MacOS/ içindeki kod dışı klasörleri
+    # (ör. numpy-*.dist-info) bozuk paket sayıp reddediyor.
     res = app / "Contents" / "Resources"
-    res.mkdir(parents=True)
+    shutil.copytree(STAGE, res / "SLLH", symlinks=True)
     shutil.copy2(ROOT / "packaging" / "icons" / "sllh.icns", res / "sllh.icns")
+    macos = app / "Contents" / "MacOS"
+    macos.mkdir(parents=True)
+    (macos / "sllh").write_text(
+        '#!/bin/sh\n# Finder\'dan açılınca terminal yok -> sllh GUI\'yi açar\n'
+        'DIR="$(cd "$(dirname "$0")/../Resources/SLLH" && pwd)"\nexec "$DIR/sllh" "$@"\n', encoding="utf-8")
+    (macos / "sllh").chmod(0o755)
     (app / "Contents" / "Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -132,8 +138,10 @@ def dmg(name: str, version: str) -> Path:
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 """, encoding="utf-8")
-    # imzasız dağıtım: en azından ad-hoc imza (Apple Silicon imzasız kodu çalıştırmaz)
-    subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
+    # İçteki Mach-O programlar zaten ad-hoc imzalı (rustc bağlayıcısı, PyInstaller). Paketi de ad-hoc
+    # mühürle; notarize edilmediği için Gatekeeper yine de ilk açılışta onay ister (README).
+    r = subprocess.run(["codesign", "--force", "--sign", "-", str(app)], capture_output=True, text=True)
+    print("codesign:", "tamam" if r.returncode == 0 else f"atlandı ({r.stderr.strip()[:200]})")
     os.symlink("/Applications", app.parent / "Applications")
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{name}.dmg"

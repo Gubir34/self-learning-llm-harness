@@ -101,6 +101,11 @@ jobs:
           dist/stage/SLLH/sllh --version
           python packaging/package.py sh --name "$N"
           python packaging/package.py dmg --name "$N" --version "${{ steps.v.outputs.version }}"
+          # dmg'yi bağla ve içindeki uygulamayı çalıştır
+          hdiutil attach "dist/packages/$N.dmg" -mountpoint /tmp/sllhdmg -nobrowse
+          /tmp/sllhdmg/SLLH.app/Contents/MacOS/sllh --version
+          /tmp/sllhdmg/SLLH.app/Contents/Resources/SLLH/sllh-server/sllh-server --help > /dev/null
+          hdiutil detach /tmp/sllhdmg
           ls -la dist/packages
       - uses: actions/upload-artifact@v7
         with: { name: macos-arm64, path: dist/packages/*, if-no-files-found: error }
@@ -189,6 +194,20 @@ jobs:
           done
           rm -f dist/packages/*.wixpdb
           ls -la dist/packages
+      - name: Yükleyicileri dene (x64)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.v.outputs.version }}"
+          $setup = "dist\packages\sllh-$v-windows-x64-setup.exe"
+          Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/NORESTART"
+          $exe = "$env:LOCALAPPDATA\Programs\SLLH\sllh.exe"
+          if (!(Test-Path $exe)) { throw "setup.exe kurmadı: $exe yok" }
+          & $exe --version
+          $msi = (Resolve-Path "dist\packages\sllh-$v-windows-x64.msi").Path
+          $p = Start-Process -Wait -PassThru msiexec.exe -ArgumentList "/i","`"$msi`"","/qn","/l*v","msi.log"
+          if ($p.ExitCode -ne 0) { Get-Content msi.log -Tail 40; throw "msi kurulumu başarısız: $($p.ExitCode)" }
+          & "$env:ProgramFiles\SLLH\sllh.exe" --version
+          & "$env:ProgramFiles\SLLH\sllh-server\sllh-server.exe" --help | Out-Null
       - uses: actions/upload-artifact@v7
         with: { name: windows-installers, path: dist/packages/*, if-no-files-found: error }
 
