@@ -290,3 +290,35 @@ def test_search_results_cleaned():
     r = _clean([{"url": "http:///go/v1/abc"}, {"url": "javascript:alert(1)"}, {"url": "https://a.org/x/"},
                 {"url": "https://a.org/x"}, {"url": "https://b.org/y"}, {"url": "http://localhost/z"}])
     assert [x["url"] for x in r] == ["https://a.org/x/", "https://b.org/y"]
+
+
+# ------------------------------------------------------------------ ilk açılış kurulumu
+@pytest.mark.parametrize("system,arch,vendor,cuda,expect,backend", [
+    ("Windows", "x64", "nvidia", 13.5, ["bin-win-cuda-13.5-x64.zip", "cudart-llama-bin-win-cuda-13.5-x64.zip"], "cuda"),
+    ("Windows", "x64", "nvidia", 12.6, ["bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip"], "cuda"),
+    ("Windows", "x64", "amd", 0, ["bin-win-vulkan-x64.zip"], "vulkan"),
+    ("Windows", "arm64", "none", 0, ["bin-win-cpu-arm64.zip"], "cpu"),
+    ("Linux", "x64", "nvidia", 13.5, ["bin-ubuntu-vulkan-x64.tar.gz"], "vulkan"),
+    ("Linux", "x64", "none", 0, ["bin-ubuntu-x64.tar.gz"], "cpu"),
+    ("Darwin", "arm64", "apple", 0, ["bin-macos-arm64.tar.gz"], "metal"),
+])
+def test_llama_asset_choice(system, arch, vendor, cuda, expect, backend):
+    from harness import setup
+    gpu = GPUInfo(vendor, "x", 8192, 8000, "cuda", 32000)
+    assert setup.choose(gpu, system, arch, cuda) == (expect, backend)
+
+
+def test_llama_asset_match():
+    from harness import setup
+    assets = [{"name": "llama-b1-bin-win-cuda-13.5-x64.zip"}, {"name": "cudart-llama-bin-win-cuda-13.5-x64.zip"},
+              {"name": "llama-b1-bin-win-cuda-13.5-arm64.zip"}]
+    assert setup._match(assets, "bin-win-cuda-13.5-x64.zip")["name"] == "llama-b1-bin-win-cuda-13.5-x64.zip"
+    assert setup._match(assets, "cudart-llama-bin-win-cuda-13.5-x64.zip") is not None
+    assert setup._match(assets, "bin-win-vulkan-x64.zip") is None
+
+
+def test_health_reports_setup_state(env):
+    h = httpx.get(f"{env['api']}/health").json()
+    assert "setup_needed" in h and "setup" in h
+    s = httpx.get(f"{env['api']}/setup").json()
+    assert {"llama_server", "missing_models", "ok", "preset"} <= set(s)
