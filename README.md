@@ -20,31 +20,41 @@ CPU'dan 24 GB+ kartlara kadar donanıma göre kendini ayarlar.
 
 ## Kurulum
 
-[Releases](https://github.com/Gubir34/self-learning-llm-harness/releases) sayfasından platformuna uygun dosyayı indir:
+Son sürüm **v0.2.0**. Platformuna uygun dosyayı indir (hepsi
+[Releases](https://github.com/Gubir34/self-learning-llm-harness/releases/tag/v0.2.0) sayfasında):
 
-| Platform | Dosya | Not |
-|---|---|---|
-| Windows x64 / arm64 | `…-windows-x64-setup.exe` | Kurulum sihirbazı, yönetici izni gerekmez |
-| | `…-windows-x64.msi` | Sistem geneline kurulum, sessiz kurulum: `msiexec /i … /qn` |
-| | `…-windows-x64-portable.zip` | Kurulumsuz: aç, `sllh-gui.exe` çalıştır |
-| Linux x86_64 | `…-linux-x86_64.sh` | `sh sllh-….sh` ile `~/.local` altına kurar, `--uninstall` ile kaldırır |
-| | `…-linux-x86_64.AppImage` | Tek dosya: `chmod +x` ve çalıştır |
-| | `…-linux-x86_64-elf.tar.gz` | Ham ELF programları, kurulumsuz |
-| macOS (Apple Silicon) | `…-macos-arm64.dmg` | SLLH.app'i Uygulamalar'a sürükle |
-| | `…-macos-arm64.sh` | Terminalden kurulum |
+| Platform | x64 / x86_64 | arm64 | Not |
+|---|---|---|---|
+| **Windows** kurulum | [`windows-x64-setup.exe`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-windows-x64-setup.exe) | [`windows-arm64-setup.exe`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-windows-arm64-setup.exe) | Kurulum sihirbazı, yönetici izni gerekmez |
+| Windows MSI | [`windows-x64.msi`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-windows-x64.msi) | [`windows-arm64.msi`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-windows-arm64.msi) | Sistem geneline kurulum; sessiz: `msiexec /i … /qn` |
+| Windows portable | [`windows-x64-portable.zip`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-windows-x64-portable.zip) | [`windows-arm64-portable.zip`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-windows-arm64-portable.zip) | Kurulumsuz: aç, `sllh-gui.exe` çalıştır |
+| **Linux** yükleyici | [`linux-x86_64.sh`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-linux-x86_64.sh) | [`linux-arm64.sh`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-linux-arm64.sh) | `sh sllh-….sh` ile `~/.local` altına kurar, `--uninstall` ile kaldırır |
+| Linux AppImage | [`linux-x86_64.AppImage`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-linux-x86_64.AppImage) | [`linux-arm64.AppImage`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-linux-arm64.AppImage) | Tek dosya: `chmod +x` ve çalıştır |
+| Linux ELF | [`linux-x86_64-elf.tar.gz`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-linux-x86_64-elf.tar.gz) | [`linux-arm64-elf.tar.gz`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-linux-arm64-elf.tar.gz) | Ham programlar, kurulumsuz |
+| **macOS** uygulama | [`macos-x86_64.dmg`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-macos-x86_64.dmg) (Intel) | [`macos-arm64.dmg`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-macos-arm64.dmg) (Apple Silicon) | SLLH.app'i Uygulamalar'a sürükle |
+| macOS yükleyici | [`macos-x86_64.sh`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-macos-x86_64.sh) (Intel) | [`macos-arm64.sh`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/sllh-0.2.0-macos-arm64.sh) (Apple Silicon) | Terminalden kurulum |
+
+İndirdiğin dosyayı doğrulamak için: [`SHA256SUMS.txt`](https://github.com/Gubir34/self-learning-llm-harness/releases/download/v0.2.0/SHA256SUMS.txt)
+ya da dosyanın bu depodaki CI'da üretildiğini gösteren Sigstore imzası:
+
+```bash
+gh attestation verify sllh-0.2.0-linux-x86_64.sh -R Gubir34/self-learning-llm-harness
+```
 
 Paketlerde Python gerekmez; backend `sllh-server` olarak içindedir. **İlk açılışta** SLLH
 GPU'nu algılar, uygun llama.cpp sürümünü ve modelleri indirir (~4-5 GB, onay ister):
-- **Windows:** NVIDIA için CUDA, AMD/Intel için Vulkan.
-- **Linux:** Vulkan.
-- **macOS:** Metal.
+- **Windows:** NVIDIA için CUDA (x64), diğer GPU'lar için Vulkan, GPU yoksa CPU.
+- **Linux:** GPU varsa Vulkan, yoksa CPU (x86_64 ve arm64).
+- **macOS Apple Silicon:** Metal.
+- **macOS Intel:** llama.cpp'nin Intel Mac için hazır sürümü yok; paket kendi derlenmiş CPU
+  sürümünü içinde getirir, yalnızca modeller indirilir.
 
 Notlar:
-- **macOS:** paket imzasız olduğu için Gatekeeper ilk açılışta engeller. SLLH.app'e sağ tıklayıp
-  **Aç** de, ya da `xattr -dr com.apple.quarantine /Applications/SLLH.app` çalıştır.
-- **Intel Mac:** llama.cpp'nin Intel Mac için hazır sürümü yok. `brew install llama.cpp` ile kur;
-  SLLH onu PATH'ten bulur.
-- **Windows SmartScreen:** imzasız kurulum dosyası için "Yine de çalıştır" gerekebilir.
+- **İmza:** paketler Sigstore attestation taşır, ama Apple/Microsoft sertifikasıyla imzalı
+  değildir (bunlar ücretli geliştirici hesabı ister). Bu yüzden:
+  - **macOS Gatekeeper** ilk açılışta engeller. SLLH.app'e sağ tıklayıp **Aç** de, ya da
+    `xattr -dr com.apple.quarantine /Applications/SLLH.app` çalıştır.
+  - **Windows SmartScreen** "Windows bilgisayarınızı korudu" derse **Ek bilgi → Yine de çalıştır**.
 
 Kurulduktan sonra her yerden `sllh` (TUI), `sllh gui` (GUI), `sllh status`, `sllh setup` çalışır.
 
@@ -256,10 +266,12 @@ AppImage kullanılır. Paketler her çalıştırmanın **Actions → Artifacts**
 Sürüm çıkarmak için:
 
 ```bash
-git tag v0.2.0 && git push --tags
+git tag v0.3.0 && git push --tags
 ```
 
-Etiket atılınca paketler ve SHA256 özetleri otomatik bir GitHub Release'e eklenir.
+Etiket atılınca paketler, SHA256 özetleri ve Sigstore attestation'ları otomatik bir GitHub
+Release'e eklenir. Var olan bir release'in paketlerini yeniden üretmek için iş akışını elle
+çalıştır: `gh workflow run build -f release_tag=v0.2.0`.
 Yerelde paket üretmek için `packaging/build_server.py` ve `packaging/package.py` betiklerine bak.
 
 ## Test

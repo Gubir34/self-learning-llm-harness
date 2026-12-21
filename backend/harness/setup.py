@@ -67,8 +67,8 @@ def choose(gpu: hw.GPUInfo, system: str | None = None, arch: str | None = None,
         return [f"bin-win-cpu-{arch}.zip"], "cpu"
     if system == "Darwin":
         if arch != "arm64":
-            raise SetupError("Intel Mac için llama.cpp hazır sürümü yok: `brew install llama.cpp` ile kur, "
-                             "config.toml [paths].llama_server = \"llama-server\" yap")
+            raise SetupError("Intel Mac için llama.cpp hazır sürümü yok (SLLH paketinde gömülü gelir). "
+                             "Kaynaktan çalıştırıyorsan `brew install llama.cpp` ile kur")
         return ["bin-macos-arm64.tar.gz"], "metal"
     if system == "Linux":
         if has_gpu:

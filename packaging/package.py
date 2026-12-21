@@ -11,6 +11,7 @@ Paket düzeni (tüm platformlarda aynı):
     SLLH/
       sllh, sllh-tui, sllh-gui, sllh-cli   (+ .exe)
       sllh-server/                          (PyInstaller, Python gerekmez)
+      llama.cpp/bin/llama-server            (yalnızca Intel Mac paketinde)
       README.md, LICENSE, sllh.png
 """
 import argparse
@@ -46,6 +47,9 @@ def stage(target: str | None) -> None:
     if not server.is_dir():
         sys.exit("eksik: dist/sllh-server (önce python packaging/build_server.py)")
     shutil.copytree(server, STAGE / "sllh-server", symlinks=True)
+    # İsteğe bağlı gömülü llama.cpp (Intel Mac: hazır sürüm yok, CI'da derlenip dist/llama.cpp'ye konur)
+    if (DIST / "llama.cpp").is_dir():
+        shutil.copytree(DIST / "llama.cpp", STAGE / "llama.cpp", symlinks=True)
     for f in ("README.md", "LICENSE"):
         shutil.copy2(ROOT / f, STAGE / f)
     shutil.copy2(ROOT / "packaging" / "icons" / "sllh.png", STAGE / "sllh.png")

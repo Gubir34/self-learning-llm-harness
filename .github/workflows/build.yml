@@ -1,11 +1,13 @@
 # SLLH paketleri.
-#   push / PR  : testler + tüm paketler -> Actions artifact
-#   v* etiketi : aynısı + GitHub Release        (git tag v0.2.0 && git push --tags)
+#   push / PR           : testler + tüm paketler -> Actions artifact
+#   v* etiketi          : aynısı + GitHub Release        (git tag v0.2.0 && git push --tags)
+#   elle (release_tag)  : paketleri yeniden derleyip VAR OLAN release'e yükler (aynı adlılar değişir)
 #
-#   Linux x86_64   : .sh yükleyici, .AppImage, ELF (tar.gz)
-#   macOS arm64    : .dmg, .sh yükleyici
-#   Windows x64    : .msi, -setup.exe, -portable.zip
-#   Windows arm64  : .msi, -setup.exe, -portable.zip
+#   Linux x86_64 / arm64   : .sh yükleyici, .AppImage, ELF (tar.gz)
+#   macOS arm64 / x86_64   : .dmg, .sh yükleyici (Intel'de llama.cpp pakete gömülü)
+#   Windows x64 / arm64    : .msi, -setup.exe, -portable.zip
+#   Release dosyaları Sigstore ile imzalı yapı kaynağı (build provenance) taşır:
+#     gh attestation verify <dosya> -R Gubir34/self-learning-llm-harness
 name: build
 
 on:
@@ -15,29 +17,44 @@ on:
     paths-ignore: ["**.md", "LICENSE"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Paketleri bu var olan release'e yükle (ör. v0.2.0). Boşsa yalnızca artifact."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
   PYTHONUTF8: "1"
+  RELEASE_TAG: ${{ inputs.release_tag }}
+  # Intel Mac paketine gömülen llama.cpp sürümü
+  LLAMA_TAG: b13569
 
 jobs:
   # ------------------------------------------------------------------ Linux
   linux:
-    name: linux-x86_64
+    name: linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-22.04,     tool: x86_64 }
+          - { arch: arm64,  os: ubuntu-22.04-arm, tool: aarch64 }
     # Eski glibc'de derle: paket daha çok dağıtımda çalışsın
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - id: v
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          if [[ -n "$RELEASE_TAG" ]]; then echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
@@ -48,20 +65,20 @@ jobs:
           python packaging/build_server.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: frontend }
+        with: { workspaces: frontend, key: "${{ matrix.arch }}" }
       - name: GUI bağımlılıkları
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev
       - name: İstemciler
         run: cd frontend && cargo build --release --locked
       - name: Paketler
-        env: { N: "sllh-${{ steps.v.outputs.version }}-linux-x86_64" }
+        env: { N: "sllh-${{ steps.v.outputs.version }}-linux-${{ matrix.arch }}" }
         run: |
           python packaging/package.py stage
           dist/stage/SLLH/sllh --version
           dist/stage/SLLH/sllh-server/sllh-server --help > /dev/null
           python packaging/package.py archive --name "$N-elf"
           python packaging/package.py sh --name "$N"
-          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.tool }}.AppImage"
           chmod +x appimagetool
           python packaging/package.py appimage --name "$N" --tool ./appimagetool
           # yükleyiciyi sahte HOME'da dene
@@ -70,17 +87,24 @@ jobs:
           HOME="$RUNNER_TEMP/h" sh "dist/packages/$N.sh" --uninstall
           ls -la dist/packages
       - uses: actions/upload-artifact@v7
-        with: { name: linux-x86_64, path: dist/packages/*, if-no-files-found: error }
+        with: { name: "linux-${{ matrix.arch }}", path: dist/packages/*, if-no-files-found: error }
 
-  # ------------------------------------------------------------------ macOS (Apple Silicon)
+  # ------------------------------------------------------------------ macOS (Apple Silicon + Intel)
   macos:
-    name: macos-arm64
-    runs-on: macos-latest
+    name: macos-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64,  os: macos-latest }
+          - { arch: x86_64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - id: v
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          if [[ -n "$RELEASE_TAG" ]]; then echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
@@ -91,11 +115,28 @@ jobs:
           python packaging/build_server.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: frontend }
+        with: { workspaces: frontend, key: "${{ matrix.arch }}" }
       - name: İstemciler
         run: cd frontend && cargo build --release --locked
+      - name: llama.cpp (Intel Mac için hazır sürüm yok, burada derlenip gömülür)
+        if: matrix.arch == 'x86_64'
+        run: |
+          git clone --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama.cpp"
+          # NATIVE kapalı + AVX2: CI makinesine özel komut kullanmasın, 2015+ Intel Mac'lerde çalışsın.
+          # Metal kapalı: Intel Mac GPU'larında llama.cpp Metal desteği yok sayılır, CPU + Accelerate.
+          cmake -S "$RUNNER_TEMP/llama.cpp" -B "$RUNNER_TEMP/lb" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DBUILD_SHARED_LIBS=OFF -DGGML_METAL=OFF \
+            -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON \
+            -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF
+          cmake --build "$RUNNER_TEMP/lb" --target llama-server -j "$(sysctl -n hw.ncpu)"
+          mkdir -p dist/llama.cpp/bin
+          cp "$RUNNER_TEMP/lb/bin/llama-server" dist/llama.cpp/bin/
+          echo cpu > dist/llama.cpp/HARNESS_BACKEND
+          echo "$LLAMA_TAG" > dist/llama.cpp/VERSION
+          otool -L dist/llama.cpp/bin/llama-server
+          dist/llama.cpp/bin/llama-server --version
       - name: Paketler
-        env: { N: "sllh-${{ steps.v.outputs.version }}-macos-arm64" }
+        env: { N: "sllh-${{ steps.v.outputs.version }}-macos-${{ matrix.arch }}" }
         run: |
           python packaging/package.py stage
           dist/stage/SLLH/sllh --version
@@ -105,10 +146,11 @@ jobs:
           hdiutil attach "dist/packages/$N.dmg" -mountpoint /tmp/sllhdmg -nobrowse
           /tmp/sllhdmg/SLLH.app/Contents/MacOS/sllh --version
           /tmp/sllhdmg/SLLH.app/Contents/Resources/SLLH/sllh-server/sllh-server --help > /dev/null
+          if [ -d dist/llama.cpp ]; then /tmp/sllhdmg/SLLH.app/Contents/Resources/SLLH/llama.cpp/bin/llama-server --version; fi
           hdiutil detach /tmp/sllhdmg
           ls -la dist/packages
       - uses: actions/upload-artifact@v7
-        with: { name: macos-arm64, path: dist/packages/*, if-no-files-found: error }
+        with: { name: "macos-${{ matrix.arch }}", path: dist/packages/*, if-no-files-found: error }
 
   # ------------------------------------------------------------------ Windows (x64 + arm64, yerel derleme)
   windows:
@@ -126,7 +168,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: v
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          if [[ -n "$RELEASE_TAG" ]]; then echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-python@v7
         with:
@@ -165,7 +208,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: v
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          if [[ -n "$RELEASE_TAG" ]]; then echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/download-artifact@v8
         with: { name: stage-windows-x64, path: dist/stage-x64/SLLH }
@@ -211,13 +255,15 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: windows-installers, path: dist/packages/*, if-no-files-found: error }
 
-  # ------------------------------------------------------------------ Release (yalnızca v* etiketlerinde)
+  # ------------------------------------------------------------------ Release (v* etiketi ya da elle release_tag)
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     needs: [linux, macos, windows, windows-installers]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write       # Sigstore imzası için
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with: { path: raw }
@@ -227,9 +273,16 @@ jobs:
           # stage-* artifact'ları yükleyici ara çıktısıdır, release'e girmez
           find raw -mindepth 2 -maxdepth 2 -type f ! -path 'raw/stage-*' -exec cp {} dist/ \;
           cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Release oluştur
+      - name: Yapı kaynağı imzası (Sigstore attestation)
+        uses: actions/attest-build-provenance@v4
+        with: { subject-path: "dist/*" }
+      - name: Release oluştur / güncelle
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" --title "SLLH $GITHUB_REF_NAME" --generate-notes
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "SLLH $TAG" --generate-notes
+          fi

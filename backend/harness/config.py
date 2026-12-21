@@ -24,6 +24,9 @@ from . import hw, presets
 #         paketlenmiş (PyInstaller) sürümde ROOT kullanıcı veri klasörüdür.
 FROZEN = getattr(sys, "frozen", False)
 BUNDLE = Path(getattr(sys, "_MEIPASS", "")) if FROZEN else Path(__file__).resolve().parents[2]
+# Paketin kök klasörü (SLLH/): sllh-server/sllh-server'ın iki üstü. Intel Mac paketinde
+# hazır llama.cpp olmadığı için CI'da derlenen llama-server buraya (SLLH/llama.cpp/bin) konur.
+APP_DIR = Path(sys.executable).resolve().parent.parent if FROZEN else None
 
 
 def user_data_dir() -> Path:
@@ -56,11 +59,16 @@ def llama_server_path(raw: dict) -> Path | None:
     cands = []
     if conf and conf != "auto":
         cands.append(_expand(conf) if ("/" in conf or "\\" in conf) else Path(shutil.which(conf) or conf))
-    cands += [ROOT / "llama.cpp" / "bin" / f"llama-server{EXE}",
-              Path.home() / "llama.cpp" / "build" / "bin" / f"llama-server{EXE}"]
+    cands.append(ROOT / "llama.cpp" / "bin" / f"llama-server{EXE}")
+    if APP_DIR:
+        cands.append(APP_DIR / "llama.cpp" / "bin" / f"llama-server{EXE}")
+    cands.append(Path.home() / "llama.cpp" / "build" / "bin" / f"llama-server{EXE}")
     which = shutil.which("llama-server")
     if which:
         cands.append(Path(which))
+    if platform.system() == "Darwin":
+        # Finder'dan açılan uygulamaların PATH'inde Homebrew yoktur
+        cands += [Path("/opt/homebrew/bin/llama-server"), Path("/usr/local/bin/llama-server")]
     for c in cands:
         if c.is_file():
             return c
