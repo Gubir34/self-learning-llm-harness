@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "cli", "tui", "gui"]
+members = ["core", "cli", "tui", "gui", "launcher"]
 
 [workspace.dependencies]
 sllh-core = { path = "core" }

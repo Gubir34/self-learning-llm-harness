@@ -1,0 +1,13 @@
+[package]
+name = "sllh"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "sllh"
+path = "src/main.rs"
+
+[dependencies]
+sllh-core = { workspace = true }
+serde_json = { workspace = true }

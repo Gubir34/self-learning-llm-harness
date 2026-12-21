@@ -1,5 +1,5 @@
 //! SLLH satır istemcisi (en hafif seçenek; SSH üzerinden de rahat çalışır).
-use sllh_core::{ctx_ratio, file_name, short, Client, Event};
+use sllh_core::{ctx_ratio, ensure_backend, file_name, setup_line, short, BackendProc, Client, Event};
 use serde_json::Value;
 use std::io::{self, Write};
 use std::time::Duration;
@@ -114,9 +114,18 @@ fn print_system(v: &Value) {
     }
 }
 
-fn wait_ready(c: &Client) {
+fn wait_ready(c: &Client, proc: &mut Option<BackendProc>) -> bool {
     print!("{DIM}backend bekleniyor{RST}");
-    for _ in 0..600 {
+    flush();
+    let mut asked = false;
+    let mut last = String::new();
+    for _ in 0..3600 {
+        if let Some(p) = proc.as_mut() {
+            if let Some(err) = p.exited() {
+                println!("\n{RED}{err}{RST}");
+                return false;
+            }
+        }
         if let Ok(v) = c.health() {
             if v["main"].as_bool() == Some(true) {
                 println!(" {GRN}hazır{RST}");
@@ -126,24 +135,75 @@ fn wait_ready(c: &Client) {
                 if v["embed"].as_bool() != Some(true) {
                     println!("{YEL}uyarı: embedding sunucusu yok; bellek sadece anahtar kelimeyle arar{RST}");
                 }
-                return;
+                return true;
             }
+            let st = &v["setup"];
+            if st["running"].as_bool() == Some(true) {
+                let line = setup_line(st);
+                if line != last {
+                    print!("\r\x1b[2K{DIM}kurulum: {line}{RST}");
+                    flush();
+                    last = line;
+                }
+            } else if st["stage"] == "error" {
+                println!("\n{RED}kurulum başarısız: {}{RST}", st["error"].as_str().unwrap_or(""));
+                return false;
+            } else if let Some(err) = v["error"].as_str() {
+                println!("\n{RED}sunucular başlatılamadı: {err}{RST}\n{DIM}(/restart veya /model ile tekrar dene){RST}");
+                return true;
+            } else if v["setup_needed"].is_string() && !asked {
+                asked = true;
+                let info = c.setup_info().unwrap_or(Value::Null);
+                println!("\n{YEL}İlk kurulum gerekli.{RST} GPU: {} ({})  preset: {}",
+                         info["gpu"]["name"].as_str().unwrap_or("?"), info["gpu"]["backend"].as_str().unwrap_or("?"),
+                         info["preset"].as_str().unwrap_or("?"));
+                if info["llama_server"].is_null() {
+                    println!("  · llama.cpp indirilecek (GPU'ya uygun hazır sürüm)");
+                }
+                for m in info["missing_models"].as_array().into_iter().flatten() {
+                    println!("  · model: {}", m.as_str().unwrap_or(""));
+                }
+                print!("Şimdi indirilsin mi? [E/h] ");
+                flush();
+                let ans = read_line().to_lowercase();
+                if matches!(ans.as_str(), "h" | "hayır" | "n" | "no") {
+                    println!("iptal edildi. Sonra: sllh setup");
+                    return false;
+                }
+                if let Err(e) = c.start_setup() {
+                    println!("{RED}kurulum başlatılamadı: {e}{RST}");
+                    return false;
+                }
+            }
+        } else {
+            print!(".");
+            flush();
         }
-        print!(".");
-        flush();
         std::thread::sleep(Duration::from_secs(1));
     }
     println!("{RED} zaman aşımı{RST}");
+    false
 }
 
 fn main() {
     let c = Client::from_env();
     println!("{CYAN}SLLH{RST} {DIM}Self-Learning LLM Harness{RST}  {DIM}{}  (/help){RST}", c.base);
-    wait_ready(&c);
+    let mut backend = match ensure_backend(&c) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{RED}{e}{RST}");
+            std::process::exit(1);
+        }
+    };
+    if !wait_ready(&c, &mut backend) {
+        drop(backend); // exit() yıkıcıları çalıştırmaz: backend'i önce kapat
+        std::process::exit(1);
+    }
     let mut sid = match c.new_session() {
         Ok(s) => s,
         Err(e) => {
             eprintln!("{RED}oturum açılamadı: {e}{RST}");
+            drop(backend);
             std::process::exit(1);
         }
     };

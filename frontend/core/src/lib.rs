@@ -68,7 +68,7 @@ impl Client {
         Self::new(std::env::var("HARNESS_URL").unwrap_or_else(|_| "http://127.0.0.1:8765".into()))
     }
 
-    fn url(&self, p: &str) -> String {
+    pub fn url(&self, p: &str) -> String {
         format!("{}{}", self.base, p)
     }
 
@@ -168,4 +168,124 @@ pub fn short(v: &Value, n: usize) -> String {
 
 pub fn file_name(p: &str) -> &str {
     p.rsplit('/').next().unwrap_or(p)
+}
+
+// ====================================================================== backend süreci
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+pub const EXE: &str = if cfg!(windows) { ".exe" } else { "" };
+
+/// Çalışan programın klasörü (sembolik bağlar çözülmüş).
+pub fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.canonicalize().ok())
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Backend'i başlatacak komut. Sıra: SLLH_SERVER ortam değişkeni, istemcinin yanındaki
+/// paketlenmiş sllh-server (PyInstaller), geliştirme ortamında depodaki Python backend'i.
+pub fn server_command() -> Option<Command> {
+    if let Ok(p) = std::env::var("SLLH_SERVER") {
+        return Some(Command::new(p));
+    }
+    let dir = exe_dir();
+    for cand in [dir.join("sllh-server").join(format!("sllh-server{EXE}")), dir.join(format!("sllh-server{EXE}"))] {
+        if cand.is_file() {
+            return Some(Command::new(cand));
+        }
+    }
+    for anc in dir.ancestors() {
+        let backend = anc.join("backend");
+        if backend.join("harness").join("server.py").is_file() {
+            let py = [backend.join(".venv/bin/python"), backend.join(".venv/Scripts/python.exe")]
+                .into_iter()
+                .find(|p| p.is_file())?;
+            let mut cmd = Command::new(py);
+            cmd.args(["-m", "harness.server"]).current_dir(&backend);
+            return Some(cmd);
+        }
+    }
+    None
+}
+
+pub fn backend_log_path() -> PathBuf {
+    std::env::temp_dir().join("sllh-backend.log")
+}
+
+/// Bu istemcinin başlattığı backend. Düşürülünce (istemci kapanınca) backend'i düzgünce kapatır.
+pub struct BackendProc {
+    child: Child,
+    client: Client,
+}
+
+impl BackendProc {
+    /// Backend beklenmedik şekilde kapandıysa log dosyasının sonunu döndürür.
+    pub fn exited(&mut self) -> Option<String> {
+        match self.child.try_wait() {
+            Ok(Some(status)) => {
+                let log = std::fs::read_to_string(backend_log_path()).unwrap_or_default();
+                let tail: Vec<&str> = log.lines().rev().take(15).collect();
+                Some(format!("backend kapandı ({status}). Log ({}):\n{}",
+                             backend_log_path().display(),
+                             tail.into_iter().rev().collect::<Vec<_>>().join("\n")))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl Drop for BackendProc {
+    fn drop(&mut self) {
+        let _ = self.client.post("/shutdown", json!({}));
+        for _ in 0..40 {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let _ = self.child.kill();
+    }
+}
+
+/// Backend erişilebilir değilse başlatır. Zaten çalışıyorsa (başka pencere) None döner.
+pub fn ensure_backend(c: &Client) -> Res<Option<BackendProc>> {
+    if Http::builder().timeout(Duration::from_secs(2)).build().unwrap()
+        .get(c.url("/health")).send().is_ok() {
+        return Ok(None);
+    }
+    let mut cmd = server_command().ok_or(
+        "backend bulunamadı: sllh-server bu programın yanında değil ve geliştirme ortamı (backend/.venv) yok")?;
+    let log = std::fs::File::create(backend_log_path()).map_err(|e| e.to_string())?;
+    cmd.stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log);
+    // backend bu süreci izler; istemci çökerse/öldürülürse kendini ve llama-server'ları kapatır
+    cmd.env("SLLH_PARENT_PID", std::process::id().to_string());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: GUI'de konsol penceresi açılmasın
+    }
+    let child = cmd.spawn().map_err(|e| format!("backend başlatılamadı: {e}"))?;
+    Ok(Some(BackendProc { child, client: c.clone() }))
+}
+
+impl Client {
+    pub fn setup_info(&self) -> Res<Value> { self.get("/setup") }
+    pub fn start_setup(&self) -> Res<Value> { self.post("/setup", json!({})) }
+    pub fn shutdown(&self) -> Res<Value> { self.post("/shutdown", json!({})) }
+}
+
+/// Kurulum ilerlemesini tek satır metne çevirir.
+pub fn setup_line(state: &Value) -> String {
+    let stage = state["stage"].as_str().unwrap_or("");
+    let file = state["file"].as_str().unwrap_or("");
+    let (d, t) = (state["done"].as_f64().unwrap_or(0.0), state["total"].as_f64().unwrap_or(0.0));
+    if t > 0.0 {
+        format!("{stage}: {file}  %{:.0}  ({:.0}/{:.0} MB)", 100.0 * d / t, d / 1048576.0, t / 1048576.0)
+    } else {
+        let msg = state["msg"].as_str().unwrap_or("");
+        format!("{stage} {file} {msg}").trim().to_string()
+    }
 }

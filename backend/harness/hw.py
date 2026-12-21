@@ -135,3 +135,26 @@ def gpu_processes() -> list[dict]:
             procs.append({"pid": int(parts[0]), "name": name, "path": parts[1],
                           "mb": int(parts[2])})
     return procs
+
+
+def pid_alive(pid: int) -> bool:
+    """Süreç hâlâ çalışıyor mu (Windows'ta ctypes, diğerlerinde sinyal 0)."""
+    if pid <= 0:
+        return False
+    if platform.system() == "Windows":
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
+        k32.CloseHandle(h)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True

@@ -1,6 +1,8 @@
 //! SLLH GUI (egui/eframe). Sohbet + model/preset seçimi + öğrenme işleri + araç onayları.
+// Windows'ta GUI açılırken arkada konsol penceresi açılmasın
+#![cfg_attr(windows, windows_subsystem = "windows")]
 use eframe::egui::{self, Align2, Color32, ComboBox, Key, ProgressBar, RichText, ScrollArea, TextEdit};
-use sllh_core::{ctx_ratio, file_name, short, Client, Event};
+use sllh_core::{ctx_ratio, ensure_backend, file_name, setup_line, short, BackendProc, Client, Event};
 use serde_json::Value;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -10,7 +12,7 @@ enum Kind { User, Assistant, Reasoning, Tool, Warn, Info, Error }
 
 struct ChatLine { kind: Kind, text: String }
 
-enum Msg { Ready, Session(String), System(Value), Status(Value), Jobs(Value), Models(Value), Downloads(Value),
+enum Msg { Ready, Health(Value), SetupInfo(Value), Session(String), System(Value), Status(Value), Jobs(Value), Models(Value), Downloads(Value),
            Info(String), Err(String) }
 
 struct Confirm { id: String, name: String, args: Value, reason: String }
@@ -19,6 +21,10 @@ const ROLES: [&str; 3] = ["main", "auditor", "embed"];
 const PRESET_DEFAULT: &str = "(preset varsayılanı)";
 
 struct Gui {
+    backend: Option<BackendProc>,
+    backend_err: Option<String>,
+    health: Value,
+    setup_info: Value,
     c: Client,
     ctx: egui::Context,
     ready: bool,
@@ -42,12 +48,13 @@ struct Gui {
 }
 
 impl Gui {
-    fn new(cc: &eframe::CreationContext) -> Self {
+    fn new(cc: &eframe::CreationContext, backend: Option<BackendProc>, backend_err: Option<String>) -> Self {
         let (tx, rx) = channel();
         let mut style = (*cc.egui_ctx.style()).clone();
         style.text_styles.iter_mut().for_each(|(_, f)| f.size *= 1.08);
         cc.egui_ctx.set_style(style);
         let g = Gui {
+            backend, backend_err, health: Value::Null, setup_info: Value::Null,
             c: Client::from_env(), ctx: cc.egui_ctx.clone(), ready: false, sid: String::new(), lines: vec![],
             input: String::new(), stream: None, confirm: None, system: Value::Null, status: Value::Null,
             jobs: Value::Null, models: Value::Null, downloads: Value::Null, tx, rx, busy: String::new(),
@@ -57,12 +64,16 @@ impl Gui {
         // backend hazır olana kadar bekle
         let (c, tx, ctx) = (g.c.clone(), g.tx.clone(), g.ctx.clone());
         std::thread::spawn(move || loop {
-            if c.health().map(|v| v["main"].as_bool() == Some(true)).unwrap_or(false) {
+            let h = c.health().unwrap_or(Value::Null);
+            let ready = h["main"].as_bool() == Some(true);
+            let _ = tx.send(Msg::Health(h));
+            if ready {
                 let _ = tx.send(Msg::Ready);
                 ctx.request_repaint();
                 break;
             }
-            std::thread::sleep(Duration::from_secs(1));
+            ctx.request_repaint();
+            std::thread::sleep(Duration::from_millis(700));
         });
         g
     }
@@ -112,6 +123,19 @@ impl Gui {
     fn drain(&mut self) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
+                Msg::Health(v) => {
+                    if v["setup_needed"].is_string() && self.setup_info.is_null() {
+                        self.bg(|c| c.setup_info().map(Msg::SetupInfo));
+                    }
+                    if let Some(e) = v["error"].as_str() {
+                        if !self.ready {
+                            self.push(Kind::Error, format!("sunucular başlatılamadı: {e}"));
+                            let _ = self.tx.send(Msg::Ready); // arayüze geç, model/preset değiştirilebilsin
+                        }
+                    }
+                    self.health = v;
+                }
+                Msg::SetupInfo(v) => self.setup_info = v,
                 Msg::Ready => {
                     self.ready = true;
                     self.bg(|c| c.new_session().map(Msg::Session));
@@ -369,6 +393,56 @@ impl Gui {
         });
     }
 
+    /// Backend hazır değilken: bekleme, ilk kurulum sorusu ve ilerlemesi, hata.
+    fn waiting_panel(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(ui.available_height() * 0.25);
+            ui.heading("SLLH");
+            ui.add_space(12.0);
+            if let Some(err) = &self.backend_err {
+                ui.label(RichText::new("Backend başlatılamadı").color(Color32::LIGHT_RED).strong());
+                ui.add(egui::Label::new(RichText::new(err).monospace().small()).wrap());
+                return;
+            }
+            let h = self.health.clone();
+            let st = &h["setup"];
+            if h.is_null() {
+                ui.add(egui::Spinner::new());
+                ui.label(format!("backend başlatılıyor… ({})", self.c.base));
+            } else if st["running"].as_bool() == Some(true) {
+                ui.label(RichText::new("İlk kurulum sürüyor").strong());
+                let (d, t) = (st["done"].as_f64().unwrap_or(0.0), st["total"].as_f64().unwrap_or(0.0));
+                ui.add(ProgressBar::new(if t > 0.0 { (d / t) as f32 } else { 0.0 })
+                    .desired_width(520.0).text(setup_line(st)).animate(t == 0.0));
+            } else if st["stage"] == "error" {
+                ui.label(RichText::new("Kurulum başarısız").color(Color32::LIGHT_RED).strong());
+                ui.label(st["error"].as_str().unwrap_or(""));
+                if ui.button("Tekrar dene").clicked() {
+                    self.bg(|c| c.start_setup().map(|_| Msg::Health(Value::Null)));
+                }
+            } else if h["setup_needed"].is_string() {
+                let i = &self.setup_info;
+                ui.label(RichText::new("İlk kurulum gerekli").strong().color(Color32::YELLOW));
+                ui.label(format!("GPU: {} ({})  ·  preset: {}", i["gpu"]["name"].as_str().unwrap_or("?"),
+                                 i["gpu"]["backend"].as_str().unwrap_or("?"), i["preset"].as_str().unwrap_or("?")));
+                ui.add_space(6.0);
+                if i["llama_server"].is_null() {
+                    ui.label("· llama.cpp (GPU'ya uygun hazır sürüm)");
+                }
+                for m in i["missing_models"].as_array().into_iter().flatten() {
+                    ui.label(format!("· model: {}", m.as_str().unwrap_or("")));
+                }
+                ui.add_space(10.0);
+                if ui.button(RichText::new("İndir ve kur").size(16.0)).clicked() {
+                    self.bg(|c| c.start_setup().map(|_| Msg::Health(Value::Null)));
+                }
+            } else {
+                ui.add(egui::Spinner::new());
+                ui.label("llama.cpp sunucuları başlatılıyor…");
+            }
+        });
+    }
+
     fn chat_panel(&mut self, ui: &mut egui::Ui) {
         ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -396,6 +470,10 @@ impl Gui {
 }
 
 impl eframe::App for Gui {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        drop(self.backend.take()); // başlattığımız backend'i kapat
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain();
         if self.ready && self.stream.is_none() && self.last_refresh.elapsed() > Duration::from_secs(5) {
@@ -419,11 +497,12 @@ impl eframe::App for Gui {
         });
 
         if !self.ready {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                ui.centered_and_justified(|ui| {
-                    ui.label(format!("backend bekleniyor: {}\n(python -m harness.server)", self.c.base));
-                });
-            });
+            if self.backend_err.is_none() {
+                if let Some(p) = self.backend.as_mut() {
+                    self.backend_err = p.exited();
+                }
+            }
+            egui::CentralPanel::default().show(ctx, |ui| self.waiting_panel(ui));
             return;
         }
 
@@ -484,5 +563,9 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 820.0]).with_title("SLLH — Self-Learning LLM Harness"),
         ..Default::default()
     };
-    eframe::run_native("sllh", opts, Box::new(|cc| Ok(Box::new(Gui::new(cc)))))
+    let (backend, err) = match ensure_backend(&Client::from_env()) {
+        Ok(p) => (p, None),
+        Err(e) => (None, Some(e)),
+    };
+    eframe::run_native("sllh", opts, Box::new(move |cc| Ok(Box::new(Gui::new(cc, backend, err)))))
 }

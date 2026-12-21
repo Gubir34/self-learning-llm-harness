@@ -16,14 +16,12 @@ if [ "${1:-}" = uninstall ]; then
 fi
 
 mkdir -p "$BIN" "$APPS"
-chmod +x "$ROOT/scripts/sllh"
+# Başlatıcı ve istemcileri derle (geliştirme kurulumu: depodaki backend kullanılır)
+(cd "$ROOT/frontend" && cargo build --release -q)
 for c in "${CMDS[@]}"; do
   if [ -e "$BIN/$c" ] && [ ! -L "$BIN/$c" ]; then echo "atlandı: $BIN/$c başka bir dosya"; continue; fi
-  ln -sf "$ROOT/scripts/sllh" "$BIN/$c"
+  ln -sf "$ROOT/frontend/target/release/$c" "$BIN/$c"
 done
-
-# İstemcileri şimdi derle ki ilk açılış hızlı olsun
-(cd "$ROOT/frontend" && cargo build --release -q -p sllh-tui -p sllh-gui -p sllh-cli)
 
 cat > "$APPS/sllh.desktop" <<DESK
 [Desktop Entry]

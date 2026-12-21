@@ -2,7 +2,7 @@
 //! F5 yenile · Ctrl+N yeni oturum · Ctrl+K sıkıştır · Ctrl+T düşünceler · PgUp/PgDn kaydır · Ctrl+C çık
 use crossterm::event::{self, Event as CEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind};
 use crossterm::{execute, terminal};
-use sllh_core::{ctx_ratio, file_name, short, Client, Event};
+use sllh_core::{ctx_ratio, ensure_backend, file_name, setup_line, short, BackendProc, Client, Event};
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span, Text};
@@ -526,26 +526,95 @@ fn draw(f: &mut Frame, app: &mut App) {
     }
 }
 
-fn run(term: &mut DefaultTerminal, mut app: App) -> std::io::Result<()> {
-    // backend'i bekle
-    let mut waited = 0;
+/// Backend hazır olana kadar bekle; ilk kurulum gerekiyorsa sor ve ilerlemeyi göster.
+/// false: kullanıcı çıktı veya backend kapandı.
+fn wait_backend(term: &mut DefaultTerminal, app: &mut App, proc: &mut Option<BackendProc>) -> std::io::Result<bool> {
+    let started = Instant::now();
+    let mut info = Value::Null;
+    let mut fatal: Option<String> = None;
     loop {
-        let ready = app.c.health().map(|v| v["main"].as_bool() == Some(true)).unwrap_or(false);
-        if ready {
-            break;
+        if fatal.is_none() {
+            if let Some(p) = proc.as_mut() {
+                fatal = p.exited();
+            }
         }
+        let h = app.c.health().ok();
+        let mut lines: Vec<Line> = vec![];
+        let mut can_start = false;
+        if let Some(err) = &fatal {
+            lines.push(Line::styled("Backend kapandı", Style::new().fg(Color::Red).bold()));
+            lines.extend(err.lines().skip(1).map(|l| Line::raw(l.to_string())));
+            lines.push(Line::styled("Çıkmak için bir tuşa bas", Style::new().fg(Color::DarkGray)));
+        } else if let Some(v) = &h {
+            if v["main"].as_bool() == Some(true) {
+                return Ok(true);
+            }
+            let st = &v["setup"];
+            if st["running"].as_bool() == Some(true) {
+                lines.push(Line::styled("İlk kurulum sürüyor…", Style::new().fg(Color::Cyan).bold()));
+                lines.push(Line::raw(setup_line(st)));
+                if let (Some(d), Some(t)) = (st["done"].as_f64(), st["total"].as_f64()) {
+                    if t > 0.0 {
+                        let w = 50usize;
+                        let fill = ((d / t) * w as f64) as usize;
+                        lines.push(Line::raw(format!("[{}{}]", "█".repeat(fill.min(w)), "·".repeat(w - fill.min(w)))));
+                    }
+                }
+            } else if st["stage"] == "error" {
+                lines.push(Line::styled("Kurulum başarısız", Style::new().fg(Color::Red).bold()));
+                lines.push(Line::raw(st["error"].as_str().unwrap_or("").to_string()));
+                lines.push(Line::styled("Enter: tekrar dene · Ctrl+C: çık", Style::new().fg(Color::Cyan)));
+                can_start = true;
+            } else if let Some(err) = v["error"].as_str() {
+                app.push(Kind::Error, format!("sunucular başlatılamadı: {err} (F6 ile yeniden dene)"));
+                return Ok(true);
+            } else if v["setup_needed"].is_string() {
+                if info.is_null() {
+                    info = app.c.setup_info().unwrap_or(Value::Null);
+                }
+                lines.push(Line::styled("İlk kurulum gerekli", Style::new().fg(Color::Yellow).bold()));
+                lines.push(Line::raw(format!("GPU: {} ({})   preset: {}", info["gpu"]["name"].as_str().unwrap_or("?"),
+                                             info["gpu"]["backend"].as_str().unwrap_or("?"), info["preset"].as_str().unwrap_or("?"))));
+                if info["llama_server"].is_null() {
+                    lines.push(Line::raw("· llama.cpp (GPU'ya uygun hazır sürüm)"));
+                }
+                for m in info["missing_models"].as_array().into_iter().flatten() {
+                    lines.push(Line::raw(format!("· model: {}", m.as_str().unwrap_or(""))));
+                }
+                lines.push(Line::raw(""));
+                lines.push(Line::styled("Enter: indir ve kur · Ctrl+C: çık", Style::new().fg(Color::Cyan)));
+                can_start = true;
+            } else {
+                lines.push(Line::raw(format!("llama.cpp sunucuları başlatılıyor… ({} sn)", started.elapsed().as_secs())));
+            }
+        } else {
+            lines.push(Line::raw(format!("backend bekleniyor {} … ({} sn)", app.c.base, started.elapsed().as_secs())));
+        }
+        let h_lines = lines.len() as u16 + 2;
         term.draw(|f| {
-            let a = centered(f.area(), 60, 3);
-            f.render_widget(Paragraph::new(format!("backend bekleniyor {} … ({waited} sn)", app.c.base)).block(block("SLLH")), a);
+            let a = centered(f.area(), 76, h_lines.max(3));
+            f.render_widget(Clear, a);
+            f.render_widget(Paragraph::new(lines.clone()).wrap(Wrap { trim: false }).block(block("SLLH")), a);
         })?;
-        if event::poll(Duration::from_secs(1))? {
+        if event::poll(Duration::from_millis(500))? {
             if let CEvent::Key(k) = event::read()? {
-                if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
-                    return Ok(());
+                if k.kind != KeyEventKind::Press {
+                    continue;
+                }
+                if fatal.is_some() || (k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL)) {
+                    return Ok(false);
+                }
+                if k.code == KeyCode::Enter && can_start {
+                    let _ = app.c.start_setup();
                 }
             }
         }
-        waited += 1;
+    }
+}
+
+fn run(term: &mut DefaultTerminal, mut app: App, proc: &mut Option<BackendProc>) -> std::io::Result<()> {
+    if !wait_backend(term, &mut app, proc)? {
+        return Ok(());
     }
     app.new_session();
     app.push(Kind::Info, "SLLH TUI — F1 yardım");
@@ -576,12 +645,24 @@ fn run(term: &mut DefaultTerminal, mut app: App) -> std::io::Result<()> {
 }
 
 fn main() -> std::io::Result<()> {
-    let app = App::new(Client::from_env());
+    let client = Client::from_env();
+    let mut backend = match ensure_backend(&client) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+    let app = App::new(client);
     let mut term = ratatui::init();
     execute!(std::io::stdout(), crossterm::event::EnableMouseCapture, crossterm::event::EnableBracketedPaste)?;
-    let res = run(&mut term, app);
+    let res = run(&mut term, app, &mut backend);
     execute!(std::io::stdout(), crossterm::event::DisableMouseCapture, crossterm::event::DisableBracketedPaste)?;
     ratatui::restore();
     let _ = terminal::disable_raw_mode();
+    if backend.is_some() {
+        eprintln!("backend kapatılıyor…");
+    }
+    drop(backend);
     res
 }

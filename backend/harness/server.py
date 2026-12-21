@@ -95,7 +95,19 @@ def create_app(cfg: C.Config, start_servers: bool | None = None) -> FastAPI:
     async def lifespan(app):
         if start_servers if start_servers is not None else st.servers.enabled:
             await start_or_flag()
+        watchdog = None
+        parent = int(os.environ.get("SLLH_PARENT_PID", "0") or 0)
+        if parent:
+            async def watch():
+                # Bizi başlatan istemci çökerse/öldürülürse llama-server'lar VRAM'i tutmasın
+                while hw.pid_alive(parent):
+                    await asyncio.sleep(3)
+                await st.servers.stop_all()
+                os._exit(0)
+            watchdog = asyncio.create_task(watch())
         yield
+        if watchdog:
+            watchdog.cancel()
         await st.servers.stop_all()
         for c in (st.main, st.auditor, st.embed):
             await c.close()
